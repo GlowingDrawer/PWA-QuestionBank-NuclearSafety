@@ -13,6 +13,7 @@
   - `build_chunks.py`：按目录切分教材章节并标注专业组
   - `gen_questions.py`：调用本机 **Codex CLI**（或 DeepSeek API）逐章并发出题与校验
   - `build_bank.py`：合并去重，生成 PWA 题库数据（`app/data/`）及单文件离线版（`dist/核安全题库.html`）
+  - `publish.py`：把 `app/` 同步到 `gh-pages` 分支并推送，上线 GitHub Pages
   - `serve.py`：局域网静态服务器，方便手机同 Wi-Fi 打开测试
   - `uitest/`：jsdom DOM 级回归测试（续考/计时恢复/退出确认/骨架屏），运行 `node tools/uitest/test.mjs`（首次需在 `tools/uitest` 下 `pnpm add jsdom`）
 - `app/`：移动端离线 PWA 应用（支持添加到主屏幕、断网使用、深色模式、错题本、收藏夹、全真模拟考、进度导入导出）
@@ -53,6 +54,16 @@
 ```powershell
 .venv\Scripts\python.exe tools\build_bank.py
 ```
+
+### 发布到 GitHub Pages
+
+线上站点为**分支模式**，直接读取 `gh-pages` 分支根目录（内容即 `app/`）。改完 `app/` 后运行：
+
+```powershell
+.venv\Scripts\python.exe tools\publish.py
+```
+
+脚本会把 `app/` 原样同步到 `gh-pages` 分支并推送，约 1 分钟后生效。提交 `main` 不会触发部署（已移除 Actions 部署工作流，避免与分支部署互相覆盖）。
 
 ## 3. 手机端使用方式
 
