@@ -59,6 +59,7 @@ const saved = d => JSON.parse(d.window.localStorage.getItem(SESSION_KEY) || 'nul
   ok('T1 home subject cards', doc(d).querySelectorAll('.subject').length === 4);
   ok('T1 no resume card on clean boot', !doc(d).querySelector('.resume'));
   ok('T1 legacy home tiles removed', !doc(d).querySelector('.tiles'));
+  ok('T1 gear hidden when tabbar shown', doc(d).getElementById('menuBtn').hidden === true);
   d.window.close();
 }
 
@@ -186,7 +187,7 @@ let examSeed = null;
 {
   const d = boot();
   await wait(120);
-  click(d, '#menuBtn');
+  doc(d).querySelectorAll('#tabbar .tab')[3].click(); // settings tab
   await wait(80);
   const txt = doc(d).getElementById('app').textContent;
   ok('T11 settings app version', txt.includes('应用版本：v1.2.0'));
@@ -224,6 +225,7 @@ let examSeed = null;
   click(d, '[data-act="start-seq"]');
   await wait(80);
   ok('T12 tabbar hidden in quiz', doc(d).getElementById('tabbar').hidden === true);
+  ok('T12 gear visible in quiz', doc(d).getElementById('menuBtn').hidden === false);
   d.window.close();
 }
 

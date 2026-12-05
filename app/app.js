@@ -457,6 +457,8 @@
   function updateTabbar(hash) {
     const show = TABS.some(t => t.match(hash));
     tabbarEl.hidden = !show;
+    // 设置入口去重：有底部导航时用 Tab，无导航的详情页用顶栏齿轮
+    menuBtn.hidden = show;
     document.body.classList.toggle('with-tabbar', show);
     if (!show) return;
     if (!tabbarEl.childElementCount) {

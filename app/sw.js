@@ -1,4 +1,4 @@
-const VERSION = 'aadae00f22';
+const VERSION = '48a93bf42d';
 const CACHE = 'nuclear-qbank-' + VERSION;
 const ASSETS = [
   './',
