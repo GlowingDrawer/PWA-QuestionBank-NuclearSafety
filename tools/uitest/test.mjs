@@ -181,4 +181,17 @@ let examSeed = null;
   d.window.close();
 }
 
+// T11 settings page shows app + bank version info
+{
+  const d = boot();
+  await wait(120);
+  click(d, '#menuBtn');
+  await wait(80);
+  const txt = doc(d).getElementById('app').textContent;
+  ok('T11 settings app version', txt.includes('应用版本：v1.1.0'));
+  ok('T11 settings bank version', txt.includes('题库版本：'));
+  ok('T11 settings run mode', txt.includes('离线单文件版'));
+  d.window.close();
+}
+
 console.log(`\nALL ${passed} ASSERTIONS PASSED`);

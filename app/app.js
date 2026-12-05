@@ -2,6 +2,7 @@
   'use strict';
 
   const STORE_KEY = 'nuclear_qbank_v1';
+  const APP_VERSION = '1.1.0';
   const LETTERS = ['A', 'B', 'C', 'D', 'E'];
   const TRACK_LABELS = { common: '必考', engineering: '核工程', technology: '核技术' };
   const TYPE_LABELS = { single: '单选题', multi: '多选题', case: '案例分析', short: '问答题' };
@@ -1013,6 +1014,8 @@
       </div>
 
       <div class="card muted">
+        <div>应用版本：v${APP_VERSION}</div>
+        <div>本版要点：模拟考续考与退出确认、计时恢复、首屏骨架屏、“教材原说明”文案</div>
         <div>题库版本：${esc(bankIndex?.version || '-')}</div>
         <div>构建时间：${esc(bankIndex?.built_at || '-')}</div>
         <div>运行模式：${window.__SINGLE_FILE__ ? '离线单文件版' : 'PWA 离线应用'}</div>
