@@ -58,6 +58,7 @@ const saved = d => JSON.parse(d.window.localStorage.getItem(SESSION_KEY) || 'nul
   await wait(120);
   ok('T1 home subject cards', doc(d).querySelectorAll('.subject').length === 4);
   ok('T1 no resume card on clean boot', !doc(d).querySelector('.resume'));
+  ok('T1 legacy home tiles removed', !doc(d).querySelector('.tiles'));
   d.window.close();
 }
 

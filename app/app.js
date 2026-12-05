@@ -637,12 +637,6 @@
         <div class="muted" style="margin-top:8px">客观题满分 120 分（72 分及格，单选 1 分，多选 2 分错选少选均不得分）；案例分析满分 100 分。</div>
       </div>
 
-      <div class="tiles">
-        <button class="tile" data-act="go" data-to="#/wrong"><span class="ic">✗</span><span>错题本 (${state.wrong.length})</span></button>
-        <button class="tile" data-act="go" data-to="#/fav"><span class="ic">★</span><span>收藏夹 (${state.fav.length})</span></button>
-        <button class="tile" data-act="go" data-to="#/search"><span class="ic">⌕</span><span>全库搜索</span></button>
-      </div>
-
       ${subjectCards}
       ${recentHtml}
       ${noticeHtml}
