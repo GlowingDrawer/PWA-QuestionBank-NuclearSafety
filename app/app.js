@@ -771,7 +771,7 @@
             <div class="feedback">
               <div class="verdict ${ok ? 'ok' : 'bad'}">${sel ? (ok ? '✓ 回答正确' : `✗ 回答错误（你的答案：${esc(sel)}）`) : '未作答'} · 正确答案：${esc(q.answer)}</div>
               <div>${esc(q.explanation || '暂无解析')}</div>
-              ${state.prefs.showSource && q.source_quote ? `<div class="src">教材依据：${esc(q.source_quote)}${q.pages?.length ? `（P${q.pages[0]}-${q.pages[1]}）` : ''}</div>` : ''}
+              ${state.prefs.showSource && q.source_quote ? `<div class="src">教材原说明：${esc(q.source_quote)}${q.pages?.length ? `（P${q.pages[0]}-${q.pages[1]}）` : ''}</div>` : ''}
               ${isWrong ? `<div style="margin-top:10px"><button class="btn" data-act="remove-wrong" data-id="${esc(q.id)}">移出错题本</button></div>` : ''}
             </div>` : ''}
         </div>`;
@@ -996,7 +996,7 @@
           <input type="checkbox" style="width:22px;height:22px" data-act="toggle-pref" data-key="removeWrongOnRight"${state.prefs.removeWrongOnRight ? ' checked' : ''}>
         </div>
         <div class="setting row">
-          <div class="grow"><div>解析显示教材原文依据</div></div>
+          <div class="grow"><div>解析显示教材原说明</div></div>
           <input type="checkbox" style="width:22px;height:22px" data-act="toggle-pref" data-key="showSource"${state.prefs.showSource ? ' checked' : ''}>
         </div>
       </div>
