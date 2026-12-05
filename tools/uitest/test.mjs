@@ -70,7 +70,11 @@ let examSeed = null;
   await wait(120);
   click(d, '.subject');                       // -> subject page
   await wait(80);
-  click(d, '[data-act="start-exam"]');        // -> exam quiz
+  click(d, '[data-act="start-exam"]');        // -> count dialog
+  await wait(60);
+  ok('T2 exam count dialog', doc(d).getElementById('modal').textContent.includes('开始考试') &&
+    !!doc(d).querySelector('[data-act="exam-preset"][data-n="20"]'));
+  click(d, '[data-act="exam-start"]');        // default 20 -> exam quiz
   await wait(80);
   ok('T2 exam timer visible', doc(d).getElementById('timer').hidden === false);
   click(d, '.opt');                           // answer q1
@@ -190,11 +194,11 @@ let examSeed = null;
   doc(d).querySelectorAll('#tabbar .tab')[3].click(); // settings tab
   await wait(80);
   const txt = doc(d).getElementById('app').textContent;
-  ok('T11 settings app version', txt.includes('应用版本：v1.3.0'));
+  ok('T11 settings app version', txt.includes('应用版本：v1.4.0'));
   ok('T11 settings bank version', txt.includes('题库版本：'));
   ok('T11 settings run mode', txt.includes('离线单文件版'));
   ok('T11 no release notes line', !txt.includes('本版要点'));
-  ok('T11 versions on one line', /应用版本：v1\.3\.0 · 题库版本：/.test(txt));
+  ok('T11 versions on one line', /应用版本：v1\.4\.0 · 题库版本：/.test(txt));
   d.window.close();
 }
 
@@ -319,6 +323,131 @@ let examSeed = null;
   await wait(80);
   ok('T16 advanced to q2', doc(d).querySelector('.q-head .num').textContent.trim().startsWith('2 /'));
   ok('T16 added to wrong book', JSON.parse(d.window.localStorage.getItem('nuclear_qbank_v1')).wrong.length === 1);
+  d.window.close();
+}
+
+// T17 subject-level restart clears whole-bank history
+{
+  const d = boot();
+  await wait(120);
+  click(d, '.subject');
+  await wait(80);
+  click(d, '[data-act="start-seq"]');
+  await wait(80);
+  click(d, '.opt');
+  await wait(400);
+  click(d, '#backBtn');
+  await wait(100);
+  ok('T17 subject restart offered', !!doc(d).querySelector('[data-act="restart-scope"]:not([data-chapter])'));
+  click(d, '[data-act="restart-scope"]:not([data-chapter])');
+  await wait(60);
+  click(d, '[data-act="confirm-ok"]');
+  await wait(120);
+  ok('T17 subject restarted at q1', doc(d).querySelector('.q-head .num').textContent.trim().startsWith('1 /'));
+  ok('T17 subject history cleared', Object.keys(JSON.parse(d.window.localStorage.getItem('nuclear_qbank_v1')).history).length === 0);
+  d.window.close();
+}
+
+// T18 case memorize reveals reference answers without interaction
+{
+  const d = boot();
+  await wait(120);
+  doc(d).querySelectorAll('.subject')[3].click();      // case bank
+  await wait(100);
+  click(d, '[data-act="start-memorize"]');
+  await wait(120);
+  ok('T18 case memorize revealed', !!doc(d).querySelector('.feedback') &&
+    !doc(d).querySelector('[data-act="reveal-sub"]'));
+  d.window.close();
+}
+
+// T19 chapter exam: count dialog -> sampled paper with capped duration
+{
+  const d = boot();
+  await wait(120);
+  click(d, '.subject');
+  await wait(80);
+  const ch = [...doc(d).querySelectorAll('.chapter')].find(c => /\/(\d+)/.test(c.textContent) && Number(c.textContent.match(/\/(\d+)/)[1]) >= 10);
+  const chName = ch.querySelector('.t').textContent;
+  ch.querySelector('[data-act="start-chapter-exam"]').click();
+  await wait(60);
+  ok('T19 dialog shows chapter name', doc(d).getElementById('modal').textContent.includes(chName));
+  click(d, '[data-act="exam-preset"][data-n="10"]');
+  await wait(30);
+  ok('T19 preset updates hint', doc(d).getElementById('modal').textContent.includes('10 题 · 15:00'));
+  click(d, '[data-act="exam-start"]');
+  await wait(100);
+  ok('T19 paper has 10 questions', doc(d).querySelector('.q-head .num').textContent.trim().endsWith('/ 10'));
+  ok('T19 timer = 10 x 90s', doc(d).getElementById('timer').textContent === '15:00');
+  // custom count validation
+  d.window.close();
+}
+
+// T20 custom exam count rejects out-of-range, accepts valid
+{
+  const d = boot();
+  await wait(120);
+  click(d, '.subject');
+  await wait(80);
+  const ch = [...doc(d).querySelectorAll('.chapter')].find(c => /\/(\d+)/.test(c.textContent) && Number(c.textContent.match(/\/(\d+)/)[1]) >= 10);
+  ch.querySelector('[data-act="start-chapter-exam"]').click();
+  await wait(60);
+  const inp = () => doc(d).getElementById('examCustom');
+  inp().value = '4'; inp().dispatchEvent(new d.window.Event('input', { bubbles: true }));
+  click(d, '[data-act="exam-start"]');
+  await wait(60);
+  ok('T20 below min rejected (dialog stays)', doc(d).getElementById('modal').hidden === false);
+  inp().value = '7'; inp().dispatchEvent(new d.window.Event('input', { bubbles: true }));
+  click(d, '[data-act="exam-start"]');
+  await wait(100);
+  ok('T20 custom 7 accepted', doc(d).querySelector('.q-head .num').textContent.trim().endsWith('/ 7'));
+  ok('T20 custom timer 10:30', doc(d).getElementById('timer').textContent === '10:30');
+  d.window.close();
+}
+
+// T21 FAB answer card + flag + legend
+{
+  const d = boot();
+  await wait(120);
+  click(d, '.subject');
+  await wait(80);
+  click(d, '[data-act="start-exam"]');
+  await wait(60);
+  click(d, '[data-act="exam-start"]');
+  await wait(100);
+  ok('T21 FAB present with counter', !!doc(d).querySelector('.fab') && doc(d).querySelector('.fab').textContent.includes('/'));
+  ok('T21 no old 题卡 button', ![...doc(d).querySelectorAll('.bottombar .btn')].some(b => b.textContent.includes('题卡')));
+  click(d, '.opt');
+  await wait(60);
+  ok('T21 FAB counter incremented', doc(d).querySelector('.fab span').textContent === '1/100');
+  click(d, '[data-act="toggle-flag"]');
+  await wait(60);
+  ok('T21 flag toggled (button + fab)', !!doc(d).querySelector('[data-act="toggle-flag"].on') && doc(d).querySelector('.fab').classList.contains('flagged'));
+  click(d, '.fab');
+  await wait(60);
+  const sheet = doc(d).getElementById('modal');
+  ok('T21 sheet legend for exam', sheet.textContent.includes('已答') && sheet.textContent.includes('待检查') && sheet.textContent.includes('未答'));
+  ok('T21 sheet cells show done + flag', !!sheet.querySelector('.sheet-grid .done') && !!sheet.querySelector('.sheet-grid .flag'));
+  d.window.close();
+}
+
+// T22 empty answer = view answer (not scored, not in wrong book)
+{
+  const d = boot();
+  await wait(120);
+  click(d, '.subject');
+  await wait(80);
+  doc(d).querySelector('[data-act="start-chapter"]').click();
+  await wait(80);
+  click(d, '[data-act="view-answer"]');
+  await wait(80);
+  ok('T22 viewed verdict', doc(d).querySelector('.feedback').textContent.includes('已看答案（不计对错）'));
+  ok('T22 answer options orange', !!doc(d).querySelector('.opt.viewed') && !doc(d).querySelector('.opt.right'));
+  const st = JSON.parse(d.window.localStorage.getItem('nuclear_qbank_v1'));
+  ok('T22 no history / wrong entry', Object.keys(st.history).length === 0 && st.wrong.length === 0);
+  click(d, '.fab');
+  await wait(60);
+  ok('T22 sheet shows viewed state', !!doc(d).querySelector('.sheet-grid .viewed'));
   d.window.close();
 }
 
