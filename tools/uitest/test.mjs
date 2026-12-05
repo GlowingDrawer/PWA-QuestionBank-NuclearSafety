@@ -194,11 +194,12 @@ let examSeed = null;
   doc(d).querySelectorAll('#tabbar .tab')[3].click(); // settings tab
   await wait(80);
   const txt = doc(d).getElementById('app').textContent;
-  ok('T11 settings app version', txt.includes('应用版本：v1.4.0'));
+  ok('T11 settings app version', txt.includes('应用版本：v1.5.0'));
   ok('T11 settings bank version', txt.includes('题库版本：'));
   ok('T11 settings run mode', txt.includes('离线单文件版'));
   ok('T11 no release notes line', !txt.includes('本版要点'));
-  ok('T11 versions on one line', /应用版本：v1\.4\.0 · 题库版本：/.test(txt));
+  ok('T11 versions on one line', /应用版本：v1\.5\.0 · 题库版本：/.test(txt));
+  ok('T11 explain-collapse toggle in settings', !!doc(d).querySelector('[data-act="toggle-pref"][data-key="explainCollapsed"]'));
   d.window.close();
 }
 
@@ -449,6 +450,49 @@ let examSeed = null;
   await wait(60);
   ok('T22 sheet shows viewed state', !!doc(d).querySelector('.sheet-grid .viewed'));
   d.window.close();
+}
+
+// T23 explanation collapse: default expanded, toggle collapses to one-line preview, persists globally, memorize never collapses
+{
+  const d = boot();
+  await wait(120);
+  click(d, '.subject');
+  await wait(80);
+  doc(d).querySelector('[data-act="start-chapter"]').click();
+  await wait(80);
+  click(d, '.opt');
+  await wait(80);
+  ok('T23 explain expanded by default', !!doc(d).querySelector('.explain:not(.collapsed)') &&
+    doc(d).querySelector('.explain-head').getAttribute('aria-expanded') === 'true');
+  click(d, '.explain-head');
+  await wait(60);
+  ok('T23 collapsed after click', !!doc(d).querySelector('.explain.collapsed') &&
+    doc(d).querySelector('.explain-head').textContent.includes('展开'));
+  ok('T23 pref persisted', JSON.parse(d.window.localStorage.getItem('nuclear_qbank_v1')).prefs.explainCollapsed === true);
+  click(d, '[data-act="next"]');
+  await wait(60);
+  click(d, '.opt');
+  await wait(60);
+  const sm = doc(d).querySelector('[data-act="submit-multi"]');   // multi needs confirm
+  if (sm) { sm.disabled = false; sm.click(); await wait(60); }
+  ok('T23 next question also collapsed (global memory)', !!doc(d).querySelector('.explain.collapsed'));
+  click(d, '.fab');
+  await wait(60);
+  const sheet = doc(d).getElementById('modal');
+  ok('T23 sheet grouped by type', !!sheet.querySelector('.sg-title') && sheet.querySelectorAll('.sg-title').length >= 2);
+  ok('T23 multi cells dashed', !!sheet.querySelector('.sheet-grid .multi'));
+  click(d, '[data-act="close-modal"]');
+  await wait(40);
+  d.window.close();
+  // memorize mode never collapses even with pref on
+  const d2 = boot();
+  await wait(120);
+  click(d2, '.subject');
+  await wait(80);
+  click(d2, '[data-act="start-memorize"]');
+  await wait(80);
+  ok('T23 memorize never collapses', !!doc(d2).querySelector('.explain:not(.collapsed)'));
+  d2.window.close();
 }
 
 console.log(`\nALL ${passed} ASSERTIONS PASSED`);

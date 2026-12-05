@@ -2,7 +2,7 @@
   'use strict';
 
   const STORE_KEY = 'nuclear_qbank_v1';
-  const APP_VERSION = '1.4.0';
+  const APP_VERSION = '1.5.0';
   const LETTERS = ['A', 'B', 'C', 'D', 'E'];
   const TRACK_LABELS = { common: '必考', engineering: '核工程', technology: '核技术' };
   const TYPE_LABELS = { single: '单选题', multi: '多选题', case: '案例分析', short: '问答题' };
@@ -32,6 +32,7 @@
       autoNext: false,
       showSource: true,
       removeWrongOnRight: true,
+      explainCollapsed: false,   // 解析默认收起（全局记忆，规格 §8.1）
     },
   });
 
@@ -798,6 +799,20 @@
     `;
   }
 
+  // 解析收纳（规格 §8.1）：标题行可点，收起时保留一行预览；折叠选择全局记忆；背题不折叠
+  function renderExplain(html, opts = {}) {
+    const title = opts.title || '解析';
+    const collapsed = !session.memorize && !!state.prefs.explainCollapsed;
+    return `
+      <div class="explain${collapsed ? ' collapsed' : ''}">
+        <button class="explain-head" data-act="toggle-explain" aria-expanded="${!collapsed}">
+          <span class="et">💡 ${esc(title)}</span>
+          <span class="ec">${collapsed ? '展开' : '收起'} <i>${collapsed ? '⌄' : '⌃'}</i></span>
+        </button>
+        <div class="explain-body">${html}</div>
+      </div>`;
+  }
+
   function renderChoiceOptions(q, selected, revealed, subIdx = null, viewed = false) {
     const isMulti = q.type === 'multi';
     const selSet = new Set(String(selected || '').split(''));
@@ -860,8 +875,7 @@
           ${revealed ? `
             <div class="feedback">
               ${verdict}
-              <div>${esc(q.explanation || '暂无解析')}</div>
-              ${state.prefs.showSource && q.source_quote ? `<div class="src">教材原说明：${esc(q.source_quote)}${q.pages?.length ? `（P${q.pages[0]}-${q.pages[1]}）` : ''}</div>` : ''}
+              ${renderExplain(`${esc(q.explanation || '暂无解析')}${state.prefs.showSource && q.source_quote ? `<div class="src">教材原说明：${esc(q.source_quote)}${q.pages?.length ? `（P${q.pages[0]}-${q.pages[1]}）` : ''}</div>` : ''}`)}
               ${isWrong ? `<div style="margin-top:10px"><button class="btn" data-act="remove-wrong" data-id="${esc(q.id)}">移出错题本</button></div>` : ''}
             </div>` : ''}
         </div>`;
@@ -911,42 +925,62 @@
       </div>`;
   }
 
-  // 悬浮答题卡（规格 §10.2）：图例 + 网格 + 跳题 + 交卷
+  // 悬浮答题卡（规格 §10.2）：按题型分区 + 图例 + 跳题 + 交卷
+  function sheetCell(q, i, isExam) {
+    const cls = [];
+    if (i === session.idx) cls.push('cur');
+    const ans = session.answers[q.id];
+    const sub = session.submitted[q.id];
+    const answered = q.type === 'case' ? (ans && Object.keys(ans).length > 0) : !!ans;
+    if (isExam) {
+      if (session.flagged[q.id]) cls.push('flag');
+      if (answered) cls.push('done');
+    } else if (session.viewed[q.id]) {
+      cls.push('viewed');
+    } else if (sub || session.mode === 'review') {
+      const ok = q.type === 'case'
+        ? gradeCaseQuestion(q, ans, session.caseChecks).ok
+        : isCorrect(q, ans);
+      cls.push(ok ? 'right' : 'wrong');
+    }
+    return `<button class="${cls.join(' ')}${q.type === 'multi' ? ' multi' : ''}" data-act="jump" data-idx="${i}" title="第 ${i + 1} 题 · ${TYPE_LABELS[q.type] || ''}">${i + 1}</button>`;
+  }
+
   function openSheet() {
     if (!session) return;
     const isExam = session.mode === 'exam' && !session.finished;
-    const cells = session.questions.map((q, i) => {
-      const cls = [];
-      if (i === session.idx) cls.push('cur');
-      const ans = session.answers[q.id];
-      const sub = session.submitted[q.id];
-      const answered = q.type === 'case' ? (ans && Object.keys(ans).length > 0) : !!ans;
-      if (isExam) {
-        if (session.flagged[q.id]) cls.push('flag');
-        if (answered) cls.push('done');
-      } else if (session.viewed[q.id]) {
-        cls.push('viewed');
-      } else if (sub || session.mode === 'review') {
-        const ok = q.type === 'case'
-          ? gradeCaseQuestion(q, ans, session.caseChecks).ok
-          : isCorrect(q, ans);
-        cls.push(ok ? 'right' : 'wrong');
-      }
-      return `<button class="${cls.join(' ')}" data-act="jump" data-idx="${i}">${i + 1}</button>`;
-    }).join('');
+    // 按题型分区（单选 / 多选 / 案例），保持原题序编号
+    const groups = [];
+    const byType = new Map();
+    session.questions.forEach((q, i) => {
+      const t = q.type === 'case' ? 'case' : q.type;
+      if (!byType.has(t)) { byType.set(t, []); groups.push([t, byType.get(t)]); }
+      byType.get(t).push(sheetCell(q, i, isExam));
+    });
+    const groupHtml = groups.length > 1
+      ? groups.map(([t, cells]) => `
+          <div class="sg-title">${TYPE_LABELS[t] || t}<span>${cells.length} 题</span></div>
+          <div class="sheet-grid">${cells.join('')}</div>`).join('')
+      : `<div class="sheet-grid">${groups.flatMap(([, c]) => c).join('')}</div>`;
+    const counts = { answered: 0, flag: 0 };
+    session.questions.forEach(q => {
+      const a = session.answers[q.id];
+      if (q.type === 'case' ? (a && Object.keys(a).length) : !!a) counts.answered++;
+      if (session.flagged[q.id]) counts.flag++;
+    });
     modalEl.innerHTML = `
       <div class="sheet">
         <div class="row">
-          <h3 class="grow">答题卡（${session.idx + 1} / ${session.questions.length}）</h3>
+          <h3 class="grow">答题卡<span class="muted" style="font-weight:400;font-size:13px;margin-left:6px">已答 ${counts.answered} / ${session.questions.length}${counts.flag ? ` · 待检查 ${counts.flag}` : ''}</span></h3>
           <button class="btn" data-act="close-modal">关闭</button>
         </div>
         <div class="legend">
           ${isExam
-            ? '<span><i class="done"></i>已答</span><span><i class="flag"></i>待检查</span><span><i></i>未答</span>'
-            : '<span><i class="right"></i>答对</span><span><i class="wrong"></i>答错</span><span><i class="viewed"></i>已看答案</span><span><i></i>未答</span>'}
+            ? '<span><i class="done"></i>已答</span><span><i class="flag"></i>待检查</span><span><i></i>未答</span><span><i class="multi"></i>多选</span>'
+            : '<span><i class="right"></i>答对</span><span><i class="wrong"></i>答错</span><span><i class="viewed"></i>已看答案</span><span><i></i>未答</span><span><i class="multi"></i>多选</span>'}
           <span><i class="cur"></i>当前</span>
         </div>
-        <div class="sheet-grid">${cells}</div>
+        ${groupHtml}
         ${isExam ? `<button class="btn primary block" data-act="confirm-finish">交卷并查看成绩</button>` : ''}
       </div>`;
     modalEl.hidden = false;
@@ -977,8 +1011,7 @@
         <div class="feedback">
           <div class="verdict ok">正确答案：${esc(q.answer)}</div>
           <div>${esc(answerText)}</div>
-          <div style="margin-top:8px">${esc(q.explanation || '暂无解析')}</div>
-          ${state.prefs.showSource && q.source_quote ? `<div class="src">教材原说明：${esc(q.source_quote)}${q.pages?.length ? `（P${q.pages[0]}-${q.pages[1]}）` : ''}</div>` : ''}
+          ${renderExplain(esc(q.explanation || '暂无解析') + (state.prefs.showSource && q.source_quote ? `<div class="src">教材原说明：${esc(q.source_quote)}${q.pages?.length ? `（P${q.pages[0]}-${q.pages[1]}）` : ''}</div>` : ''))}
         </div>
         <div class="grid2" style="margin-top:12px">
           <button class="btn" data-act="memorize-mark" data-ok="0">没记住（入错题本）</button>
@@ -1011,7 +1044,7 @@
                     const ck = `${subKey}_${ki}`;
                     return `<label class="kp"><input type="checkbox" data-act="kp-check" data-key="${esc(ck)}"${session.caseChecks[ck] ? ' checked' : ''}><span>${esc(kp)}</span></label>`;
                   }).join('')}` : ''}
-                ${sub.explanation ? `<div class="src">${esc(sub.explanation)}</div>` : ''}
+                ${sub.explanation ? renderExplain(esc(sub.explanation), { title: '解析' }) : ''}
               </div>`}
           </div>`;
       } else {
@@ -1027,7 +1060,7 @@
             ${subRevealed ? `
               <div class="feedback">
                 <div class="verdict ${ok ? 'ok' : 'bad'}">${sel ? (ok ? '✓ 回答正确' : `✗ 回答错误（你的答案：${esc(sel)}）`) : '未作答'} · 正确答案：${esc(sub.answer)}</div>
-                <div>${esc(sub.explanation || '')}</div>
+                ${sub.explanation ? renderExplain(esc(sub.explanation)) : ''}
               </div>` : ''}
           </div>`;
       }
@@ -1191,6 +1224,10 @@
         <div class="setting row">
           <div class="grow"><div>错题本答对后自动移出</div></div>
           <input type="checkbox" style="width:22px;height:22px" data-act="toggle-pref" data-key="removeWrongOnRight"${state.prefs.removeWrongOnRight ? ' checked' : ''}>
+        </div>
+        <div class="setting row">
+          <div class="grow"><div>解析默认收起</div><div class="muted">答完题只显示一行预览，点击可展开；背题模式始终展开</div></div>
+          <input type="checkbox" style="width:22px;height:22px" data-act="toggle-pref" data-key="explainCollapsed"${state.prefs.explainCollapsed ? ' checked' : ''}>
         </div>
         <div class="setting row">
           <div class="grow"><div>解析显示教材原说明</div></div>
@@ -1424,6 +1461,11 @@
       const q = session.questions[session.idx];
       if (session.flagged[q.id]) delete session.flagged[q.id]; else session.flagged[q.id] = true;
       saveSessionSoon();
+      return renderQuiz();
+    }
+    if (act === 'toggle-explain') {
+      state.prefs.explainCollapsed = !state.prefs.explainCollapsed;
+      saveState();
       return renderQuiz();
     }
     if (act === 'view-answer' && session) {

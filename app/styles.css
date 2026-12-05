@@ -133,8 +133,11 @@ textarea { width: 100%; min-height: 120px; border-radius: 12px; border: 1.5px so
 #modal { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; }
 #modal .sheet { background: var(--card); width: 100%; max-width: 760px; max-height: 80vh; overflow: auto; border-radius: 18px 18px 0 0;
   padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
-.sheet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 8px; margin: 12px 0; }
-.sheet-grid button { height: 44px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--card); cursor: pointer; font-variant-numeric: tabular-nums; }
+.sheet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 6px; margin: 10px 0; }
+.sheet-grid button { height: 34px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--card); cursor: pointer; font-size: 13px; font-variant-numeric: tabular-nums; padding: 0; }
+.sg-title { display: flex; justify-content: space-between; align-items: baseline; margin: 12px 0 0; font-size: 13px; font-weight: 600; color: var(--text); }
+.sg-title span { font-weight: 400; font-size: 12px; color: var(--muted); }
+.sheet-grid .multi { border-style: dashed; }
 .sheet-grid .done { background: var(--sel-soft); border-color: var(--sel); }
 .sheet-grid .right { background: var(--ok-soft); border-color: var(--ok); }
 .sheet-grid .wrong { background: var(--bad-soft); border-color: var(--bad); }
@@ -202,6 +205,19 @@ main { position: relative; }
 .legend i.viewed { background: #fff3e0; border-color: var(--warn); }
 .legend i.flag { border-color: var(--flag, #6a1b9a); box-shadow: inset 0 0 0 2px var(--flag, #6a1b9a); }
 .legend i.cur { outline: 2px solid var(--text); outline-offset: 1px; }
+.legend i.multi { width: 18px; height: 12px; border-radius: 4px; border-style: dashed; }
+.sheet-grid .flag { border-color: var(--flag, #6a1b9a); box-shadow: inset 0 0 0 2px var(--flag, #6a1b9a); }
+.sheet-grid .flag.done { background: #f3e8f7; }
+
+/* collapsible explanation (spec 8.1) */
+.explain { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
+.explain-head { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 8px 12px; border: 0; background: none; color: var(--text); cursor: pointer; font: inherit; font-size: 14px; font-weight: 600; text-align: left; }
+.explain-head .ec { color: var(--muted); font-weight: 400; font-size: 12px; white-space: nowrap; }
+.explain-head .ec i { font-style: normal; display: inline-block; margin-left: 2px; }
+.explain-body { padding: 0 12px 10px; font-size: 15px; line-height: 1.6; white-space: pre-wrap; }
+.explain-body .src { margin-top: 8px; }
+.explain.collapsed .explain-body { display: block; padding-bottom: 8px; max-height: 1.6em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
+.explain.collapsed .explain-body .src { display: none; }
 .sheet-grid .flag { border-color: var(--flag, #6a1b9a); box-shadow: inset 0 0 0 2px var(--flag, #6a1b9a); }
 .sheet-grid .viewed { background: #fff3e0; border-color: var(--warn); }
 .opt.viewed { border-color: var(--warn); background: #fff3e0; }
