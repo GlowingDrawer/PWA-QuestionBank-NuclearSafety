@@ -2,7 +2,7 @@
   'use strict';
 
   const STORE_KEY = 'nuclear_qbank_v1';
-  const APP_VERSION = '1.2.0';
+  const APP_VERSION = '1.3.0';
   const LETTERS = ['A', 'B', 'C', 'D', 'E'];
   const TRACK_LABELS = { common: '必考', engineering: '核工程', technology: '核技术' };
   const TYPE_LABELS = { single: '单选题', multi: '多选题', case: '案例分析', short: '问答题' };
@@ -19,13 +19,14 @@
   const tabbarEl = $('#tabbar');
 
   // ---------- state ----------
-  const defaultState = () => ({
+    const defaultState = () => ({
     track: 'engineering',
     history: {},
     wrong: [],
     fav: [],
     notes: {},
     exams: [],
+    progress: {},
     prefs: {
       fontSize: 16,
       autoNext: false,
@@ -49,6 +50,7 @@
         fav: Array.isArray(parsed.fav) ? parsed.fav : [],
         notes: parsed.notes || {},
         exams: Array.isArray(parsed.exams) ? parsed.exams : [],
+        progress: parsed.progress && typeof parsed.progress === 'object' ? parsed.progress : {},
       };
     } catch {
       return defaultState();
@@ -214,6 +216,37 @@
   let pendingRestore = null;
   let sessionSaveTimer = null;
 
+  // ---------- 做题记忆：每个范围（科目 / 章）记住上次练到哪 ----------
+  // 存题目 id 而非下标，题库更新后题序变化也不会错位。
+  function progressKey(scope) {
+    return scope.kind === 'subject' ? `s:${scope.id}` : `c:${scope.id}`;
+  }
+
+  function rememberProgress(scope, questions, idx) {
+    const q = questions[idx];
+    if (!q) return;
+    state.progress = state.progress || {};
+    state.progress[progressKey(scope)] = { qid: q.id, ts: Date.now() };
+    saveState();
+  }
+
+  // 返回 { idx, done }：上次停在哪一题；全部做完过则 idx 为 -1
+  function recallProgress(scope, questions) {
+    const rec = state.progress && state.progress[progressKey(scope)];
+    if (!rec) return { idx: 0, done: false };
+    const i = questions.findIndex(q => q.id === rec.qid);
+    if (i >= 0) return { idx: i, done: false };
+    // 记住的题已不在列表里：顺延到第一道未做的题
+    const firstUndone = questions.findIndex(q => !state.history[q.id]);
+    return { idx: firstUndone, done: firstUndone < 0 };
+  }
+
+  function clearProgress(scope) {
+    if (!state.progress) return;
+    delete state.progress[progressKey(scope)];
+    saveState();
+  }
+
   function subjectOf(qid) {
     for (const s of (bankIndex?.subjects || [])) {
       if (banks[s.id]?.questions.some(q => q.id === qid)) return s.id;
@@ -234,6 +267,7 @@
         v: 1,
         title: session.title, mode: session.mode, subject: session.subject,
         subjectName: session.subjectName, fromWrong: session.fromWrong,
+        scope: session.scope, memorize: session.memorize,
         qrefs: session.questions.map(q => [q.subject || subjectOf(q.id) || session.subject, q.id]),
         idx: session.idx, answers: session.answers, submitted: session.submitted,
         caseRevealed: session.caseRevealed, caseChecks: session.caseChecks,
@@ -271,6 +305,7 @@
       title: snap.title || '继续练习', mode: snap.mode || 'practice',
       subject: snap.subject || '', subjectName: snap.subjectName || '',
       fromWrong: !!snap.fromWrong, questions,
+      scope: snap.scope || null, memorize: !!snap.memorize,
       idx: Math.min(Math.max(0, snap.idx | 0), questions.length - 1),
       answers: snap.answers || {}, submitted: snap.submitted || {},
       caseRevealed: snap.caseRevealed || {}, caseChecks: snap.caseChecks || {},
@@ -323,6 +358,8 @@
       subject: opts.subject || '',
       subjectName: opts.subjectName || '',
       fromWrong: !!opts.fromWrong,
+      scope: opts.scope || null,          // { kind: 'subject'|'chapter', id } 做题记忆的范围
+      memorize: !!opts.memorize,          // 背题模式：直接显示答案
       questions: opts.questions.map(q => q.subject ? q : { ...q, subject: subjectOf(q.id) || opts.subject || '' }),
       idx: opts.startIdx || 0,
       answers: opts.answers || {},     // { [qid]: string | { [subIdx]: string } }
@@ -338,6 +375,7 @@
     };
     pendingRestore = null;
     if (session.mode === 'exam' && session.durationSec) startExamTimer();
+    if (session.scope) rememberProgress(session.scope, session.questions, session.idx);
     saveSessionSoon();
     navigate('#/quiz');
   }
@@ -661,33 +699,57 @@
     const favCount = state.fav.filter(id => ids.has(id)).length;
     const undoneCount = qs.filter(q => !state.history[q.id]).length;
 
-    const groups = [];
+    // 按教材的“章”（part）聚合，而不是按小节——每个小节只有几道题，太碎
+    const sectionPart = new Map(bank.chapters.map(c => [c.id, c.part || c.section]));
+    const groups = [];               // [{ part, firstId, count, done, pages }]
     const byPart = new Map();
     for (const ch of bank.chapters) {
       if (!matchesTrack(ch)) continue;
+      const key = sectionPart.get(ch.id);
       const chQs = bank.questions.filter(q => q.chapter === ch.id && matchesTrack(q));
       if (!chQs.length) continue;
-      const done = chQs.filter(q => state.history[q.id]).length;
-      const key = ch.part || '章节';
       if (!byPart.has(key)) {
-        const arr = [];
-        byPart.set(key, arr);
-        groups.push([key, arr]);
+        const g = { part: key, firstId: ch.id, ids: [], pages: ch.pages?.length ? [...ch.pages] : null, tracks: new Set() };
+        byPart.set(key, g);
+        groups.push(g);
       }
-      byPart.get(key).push({ ...ch, count: chQs.length, done });
+      const g = byPart.get(key);
+      g.ids.push(...chQs.map(q => q.id));
+      if (ch.pages?.length && g.pages) {
+        g.pages[0] = Math.min(g.pages[0], ch.pages[0]);
+        g.pages[1] = Math.max(g.pages[1], ch.pages[1]);
+      }
+      g.tracks.add(ch.id.endsWith('official') ? 'official' : (ch.track || 'common'));
+    }
+    for (const g of groups) {
+      g.count = g.ids.length;
+      g.done = g.ids.filter(id => state.history[id]).length;
+      const rec = state.progress && state.progress[`c:${g.firstId}`];
+      g.resumeAt = rec ? g.ids.indexOf(rec.qid) : -1;   // 上次停在哪
     }
 
     const examDesc = bank.subject === 'case'
       ? '4 个案例 · 180 分钟 · 满分 100 分'
       : '必考 55单+15多 + 选考 25单+5多 · 150 分钟 · 120 分';
 
+    // 科目级的做题记忆
+    const subjRecall = recallProgress({ kind: 'subject', id: bank.subject }, qs);
+
     appEl.innerHTML = `
       <div class="card mode-list">
         <div class="item" data-act="start-seq" data-subject="${bank.subject}">
           <div class="ic">▶</div>
           <div class="grow">
-            <div>顺序练习</div>
+            <div>顺序练习${subjRecall.idx > 0 ? ` <span class="muted">（从第 ${subjRecall.idx + 1} 题继续）</span>` : ''}</div>
             <div class="muted">共 ${qs.length} ${bank.subject === 'case' ? '案例' : '题'}，未做 ${undoneCount}</div>
+          </div>
+          <span class="chev">›</span>
+        </div>
+        <div class="item" data-act="start-memorize" data-subject="${bank.subject}">
+          <div class="ic" style="background:#fbefdc;color:var(--warn)">📖</div>
+          <div class="grow">
+            <div>背题模式</div>
+            <div class="muted">直接显示答案与解析，逐题浏览，可标记记住/没记住</div>
           </div>
           <span class="chev">›</span>
         </div>
@@ -721,26 +783,36 @@
         </div>` : ''}
       </div>
 
-      ${groups.length ? groups.map(([part, chs]) => `
-        <div class="part-title">${esc(part)}</div>
+      ${groups.length ? `
+        <div class="part-title">按章练习（共 ${groups.length} 章）</div>
         <div style="border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);margin-bottom:8px">
-          ${chs.map(ch => {
-            const pct = ch.count ? Math.round((ch.done / ch.count) * 100) : 0;
-            const pageTag = ch.pages?.length ? `P${ch.pages[0]}-${ch.pages[1]}` : '';
+          ${groups.map(g => {
+            const pct = g.count ? Math.round((g.done / g.count) * 100) : 0;
+            const pageTag = g.pages ? `P${g.pages[0]}-${g.pages[1]}` : '';
+            const trackTag = g.tracks.has('official')
+              ? '<span class="tag official">官方样题</span>'
+              : [...g.tracks].filter(t => t !== 'common').map(t => `<span class="tag ${t}">${TRACK_LABELS[t] || ''}</span>`).join('');
+            const resumeHint = g.resumeAt > 0 && g.done < g.count
+              ? `<span class="resume-hint">上次第 ${g.resumeAt + 1} 题</span>` : '';
             return `
-              <div class="chapter" data-act="start-chapter" data-subject="${bank.subject}" data-chapter="${esc(ch.id)}">
+              <div class="chapter">
                 <div class="grow">
-                  <div class="t">${esc(ch.group ? ch.group + ' · ' : '')}${esc(ch.section)}</div>
+                  <div class="t" data-act="start-chapter" data-subject="${bank.subject}" data-chapter="${esc(g.firstId)}">${esc(g.part)}</div>
                   <div class="muted" style="margin-top:4px">
-                    <span class="tag ${ch.id.endsWith('official') ? 'official' : ch.track}">${ch.id.endsWith('official') ? '官方样题' : (TRACK_LABELS[ch.track] || '')}</span>
-                    ${pageTag ? `<span>${pageTag}</span> · ` : ''}已练 ${ch.done}/${ch.count}
+                    ${trackTag}
+                    ${pageTag ? `<span>${pageTag}</span> · ` : ''}已练 ${g.done}/${g.count}
+                    ${resumeHint}
                   </div>
                   <div class="progress"><i style="width:${pct}%"></i></div>
+                  <div class="chapter-actions">
+                    <button class="btn mini" data-act="start-chapter" data-subject="${bank.subject}" data-chapter="${esc(g.firstId)}">${g.done && g.resumeAt > 0 ? '继续' : '练习'}</button>
+                    <button class="btn mini" data-act="start-memorize" data-subject="${bank.subject}" data-chapter="${esc(g.firstId)}">背题</button>
+                    ${g.done ? `<button class="btn mini danger" data-act="restart-scope" data-subject="${bank.subject}" data-chapter="${esc(g.firstId)}">重新练习</button>` : ''}
+                  </div>
                 </div>
-                <span class="chev">›</span>
               </div>`;
           }).join('')}
-        </div>`).join('') : '<div class="empty">当前专业组下暂无题目，请先生成题库或切换专业组。</div>'}
+        </div>` : '<div class="empty">当前专业组下暂无题目，请先生成题库或切换专业组。</div>'}
     `;
   }
 
@@ -770,13 +842,16 @@
     setHeader(session.title, true, session.backHash);
     if (session.mode === 'exam' && !session.finished) startExamTimer();
     if (session.mode !== 'review') saveSessionSoon();
+    if (session.scope) rememberProgress(session.scope, session.questions, session.idx);
 
     const isFav = state.fav.includes(q.id);
     const isWrong = state.wrong.includes(q.id);
     const revealed = session.mode === 'review' || (session.mode === 'practice' && !!session.submitted[q.id]) || session.finished;
 
     let bodyHtml = '';
-    if (q.type === 'case') {
+    if (session.memorize && q.type !== 'case') {
+      bodyHtml = renderMemorizeBody(q);
+    } else if (q.type === 'case') {
       bodyHtml = renderCaseBody(q, revealed);
     } else {
       const sel = session.answers[q.id] || '';
@@ -820,6 +895,41 @@
           <button class="btn icon${isFav ? ' on' : ''}" data-act="toggle-fav" aria-label="收藏">${isFav ? '★' : '☆'}</button>
           ${session.mode === 'exam' && !session.finished && !isLast ? `<button class="btn" data-act="confirm-finish">交卷</button>` : ''}
           ${rightBtn}
+        </div>
+      </div>`;
+  }
+
+  // 背题模式：题干 + 正确答案高亮 + 解析，一次性全部展示，不需要作答
+  function renderMemorizeBody(q) {
+    const ansSet = new Set(String(q.answer || '').split(''));
+    const opts = q.options.map((opt, i) => {
+      const k = LETTERS[i];
+      return `<div class="opt right${q.type === 'multi' ? ' multi' : ''}"><b>${k}</b><span>${esc(opt)}</span></div>`;
+    }).join('');
+    // 正确选项的原文，便于一眼记住答案
+    const answerText = q.options
+      .map((opt, i) => (ansSet.has(LETTERS[i]) ? `${LETTERS[i]}. ${opt}` : ''))
+      .filter(Boolean)
+      .join('　');
+    return `
+      <div class="card">
+        <div class="q-head">
+          <span class="tag">背题</span>
+          <span class="tag">${TYPE_LABELS[q.type]}</span>
+          ${q.origin === 'official' ? '<span class="tag official">官方样题</span>' : (q.track ? `<span class="tag ${q.track}">${TRACK_LABELS[q.track]}</span>` : '')}
+          <span class="num">${session.idx + 1} / ${session.questions.length}</span>
+        </div>
+        <div class="stem">${esc(q.stem)}</div>
+        <div class="opts">${opts}</div>
+        <div class="feedback">
+          <div class="verdict ok">正确答案：${esc(q.answer)}</div>
+          <div>${esc(answerText)}</div>
+          <div style="margin-top:8px">${esc(q.explanation || '暂无解析')}</div>
+          ${state.prefs.showSource && q.source_quote ? `<div class="src">教材原说明：${esc(q.source_quote)}${q.pages?.length ? `（P${q.pages[0]}-${q.pages[1]}）` : ''}</div>` : ''}
+        </div>
+        <div class="grid2" style="margin-top:12px">
+          <button class="btn" data-act="memorize-mark" data-ok="0">没记住（入错题本）</button>
+          <button class="btn primary" data-act="memorize-mark" data-ok="1">已记住</button>
         </div>
       </div>`;
   }
@@ -1213,7 +1323,7 @@
       return renderHome();
     }
 
-    if (act === 'start-seq' || act === 'start-rand' || act === 'start-exam' || act === 'start-sub-wrong' || act === 'start-sub-fav' || act === 'start-chapter') {
+    if (act === 'start-seq' || act === 'start-rand' || act === 'start-exam' || act === 'start-sub-wrong' || act === 'start-sub-fav' || act === 'start-chapter' || act === 'start-memorize' || act === 'restart-scope') {
       if (hasUnfinishedExam()) {
         openConfirm({
           title: '放弃未完成的模拟考？',
@@ -1230,17 +1340,26 @@
       let mode = 'practice';
       let durationSec = 0;
       let fromWrong = false;
+      let scope = null;      // 做题记忆范围
+      let startIdx = 0;
+      let memorize = false;
+      const isChapter = act === 'start-chapter' || (act === 'start-memorize' && el.dataset.chapter) || (act === 'restart-scope' && el.dataset.chapter);
 
-      if (act === 'start-chapter') {
+      if (isChapter) {
+        // “章”= 教材的 part（如“第七章 …”），包含若干连续小节；以 part 下第一个小节 id 作为章的标识
         const chId = el.dataset.chapter;
-        const ch = bank.chapters.find(c => c.id === chId);
-        qs = bank.questions.filter(q => q.chapter === chId && matchesTrack(q));
-        title = ch ? ch.section : bank.name;
-      } else if (act === 'start-seq') {
-        const undone = qs.filter(q => !state.history[q.id]);
-        const done = qs.filter(q => state.history[q.id]);
-        qs = [...undone, ...done];
-        title = bank.name + ' · 顺序';
+        const chMeta = bank.chapters.find(c => c.id === chId);
+        const partName = chMeta ? (chMeta.part || chMeta.section) : '';
+        const inScope = q => {
+          const c = bank.chapters.find(x => x.id === q.chapter);
+          return c && (c.part || c.section) === partName;
+        };
+        qs = bank.questions.filter(q => inScope(q) && matchesTrack(q));
+        title = partName + (act === 'start-memorize' ? ' · 背题' : '');
+        scope = { kind: 'chapter', id: chId };
+      } else if (act === 'start-seq' || act === 'start-memorize') {
+        title = bank.name + (act === 'start-memorize' ? ' · 背题' : ' · 顺序');
+        scope = { kind: 'subject', id: subj };
       } else if (act === 'start-rand') {
         qs = shuffle(qs).slice(0, subj === 'case' ? 4 : 20);
         title = bank.name + ' · 随机';
@@ -1261,8 +1380,36 @@
         title = bank.name + ' · 收藏';
       }
 
+      memorize = act === 'start-memorize';
+
+      if (act === 'restart-scope') {
+        // 重新练习：清掉该范围的做题记录，从第一题重新开始
+        if (scope) {
+          const n = qs.filter(q => state.history[q.id]).length;
+          const go = () => {
+            clearProgress(scope);
+            qs.forEach(q => { delete state.history[q.id]; });
+            saveState();
+            startSession({ title, mode, subject: subj, subjectName: bank.name, questions: qs, durationSec, fromWrong, scope, memorize, startIdx: 0 });
+          };
+          if (!n) return go();
+          openConfirm({
+            title: '重新练习本章？',
+            body: `将清除本章 ${n} 道题的做题记录（含正确率统计），从第 1 题重新开始。错题本中的题目保留。`,
+            ok: '清除并重练', cancel: '取消',
+            onOk: go,
+          });
+          return;
+        }
+        startIdx = 0;
+      } else if (scope && (act === 'start-seq' || act === 'start-chapter')) {
+        // 做题记忆：从上次停下的那一题继续；全部做完过则从头
+        const rec = recallProgress(scope, qs);
+        startIdx = rec.done ? 0 : rec.idx;
+      }
+
       if (!qs.length) return toast('当前筛选下没有题目');
-      startSession({ title, mode, subject: subj, subjectName: bank.name, questions: qs, durationSec, fromWrong });
+      startSession({ title, mode, subject: subj, subjectName: bank.name, questions: qs, durationSec, fromWrong, scope, memorize, startIdx });
       return;
     }
 
@@ -1353,6 +1500,19 @@
       return renderQuiz();
     }
 
+    if (act === 'memorize-mark' && session) {
+      const q = session.questions[session.idx];
+      const ok = el.dataset.ok === '1';
+      recordResult(q.id, ok, ok ? '已记住' : '未记住', session.fromWrong);
+      toast(ok ? '已标记为记住' : '已加入错题本');
+      if (session.idx < session.questions.length - 1) {
+        session.idx++;
+        if (session.scope) rememberProgress(session.scope, session.questions, session.idx);
+        window.scrollTo(0, 0);
+      }
+      return renderQuiz();
+    }
+
     if (act === 'remove-wrong') {
       const id = el.dataset.id;
       state.wrong = state.wrong.filter(x => x !== id);
@@ -1363,11 +1523,13 @@
 
     if (act === 'prev' && session && session.idx > 0) {
       session.idx--;
+      if (session.scope) rememberProgress(session.scope, session.questions, session.idx);
       window.scrollTo(0, 0);
       return renderQuiz();
     }
     if (act === 'next' && session && session.idx < session.questions.length - 1) {
       session.idx++;
+      if (session.scope) rememberProgress(session.scope, session.questions, session.idx);
       window.scrollTo(0, 0);
       return renderQuiz();
     }

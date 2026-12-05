@@ -78,6 +78,9 @@ main { max-width: 760px; margin: 0 auto; padding: 12px 12px calc(96px + env(safe
 .chapter:first-of-type { border-radius: var(--radius) var(--radius) 0 0; }
 .chapter .t { font-size: 15px; }
 .chapter .progress { width: 100%; }
+.chapter-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.btn.mini { min-height: 36px; padding: 4px 14px; font-size: 14px; border-radius: 10px; }
+.resume-hint { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 99px; background: var(--brand-soft); color: var(--brand); font-size: 12px; }
 .tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--brand-soft); color: var(--brand); margin-right: 4px; white-space: nowrap; }
 .tag.engineering { background: #e8eefc; color: #2f5fbf; }
 .tag.technology { background: #fbefdc; color: #a5650a; }

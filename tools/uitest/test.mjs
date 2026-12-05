@@ -190,11 +190,11 @@ let examSeed = null;
   doc(d).querySelectorAll('#tabbar .tab')[3].click(); // settings tab
   await wait(80);
   const txt = doc(d).getElementById('app').textContent;
-  ok('T11 settings app version', txt.includes('应用版本：v1.2.0'));
+  ok('T11 settings app version', txt.includes('应用版本：v1.3.0'));
   ok('T11 settings bank version', txt.includes('题库版本：'));
   ok('T11 settings run mode', txt.includes('离线单文件版'));
   ok('T11 no release notes line', !txt.includes('本版要点'));
-  ok('T11 versions on one line', /应用版本：v1\.2\.0 · 题库版本：/.test(txt));
+  ok('T11 versions on one line', /应用版本：v1\.3\.0 · 题库版本：/.test(txt));
   d.window.close();
 }
 
@@ -226,6 +226,99 @@ let examSeed = null;
   await wait(80);
   ok('T12 tabbar hidden in quiz', doc(d).getElementById('tabbar').hidden === true);
   ok('T12 gear visible in quiz', doc(d).getElementById('menuBtn').hidden === false);
+  d.window.close();
+}
+
+// T13 subject page groups by chapter (part), not by tiny section
+{
+  const d = boot();
+  await wait(120);
+  click(d, '.subject');                                   // law
+  await wait(80);
+  const titles = [...doc(d).querySelectorAll('.chapter .t')].map(e => e.textContent);
+  ok('T13 grouped by part (law has 5 parts incl. official)', titles.length === 5);
+  ok('T13 part title shown', titles.some(t => t.includes('第三部分')));
+  ok('T13 chapter action buttons', doc(d).querySelectorAll('[data-act="start-chapter"]').length >= 5 &&
+    doc(d).querySelectorAll('[data-act="start-memorize"][data-chapter]').length >= 5);
+  ok('T13 no restart before any progress', !doc(d).querySelector('[data-act="restart-scope"]'));
+  d.window.close();
+}
+
+// T14做题记忆: answer 2 questions in a chapter, leave, re-enter -> resumes at q3
+{
+  const d = boot();
+  await wait(120);
+  click(d, '.subject');
+  await wait(80);
+  // pick a chapter with >= 3 questions (official sample chapter only has 2)
+  const ch = [...doc(d).querySelectorAll('.chapter')].find(c => {
+    const m = c.textContent.match(/已练 (\d+)\/(\d+)/);
+    return m && Number(m[2]) >= 3;
+  });
+  const chId = ch.querySelector('[data-act="start-chapter"]').dataset.chapter;
+  ch.querySelector('[data-act="start-chapter"]').click();
+  await wait(80);
+  const num = () => doc(d).querySelector('.q-head .num').textContent.trim();
+  ok('T14 chapter starts at 1', num().startsWith('1 /'));
+  click(d, '.opt');                                       // answer q1 -> reveals
+  await wait(60);
+  click(d, '[data-act="next"]');                          // -> q2
+  await wait(60);
+  click(d, '.opt');                                       // answer q2
+  await wait(60);
+  click(d, '[data-act="next"]');                          // -> q3
+  await wait(400);                                        // flush progress
+  ok('T14 now at 3', num().startsWith('3 /'));
+  click(d, '#backBtn');                                   // leave
+  await wait(100);
+  const again = doc(d).querySelector(`[data-act="start-chapter"][data-chapter="${chId}"]`);
+  const chCard = [...doc(d).querySelectorAll('.chapter')].find(c => c.querySelector(`[data-chapter="${chId}"]`));
+  ok('T14 resume hint text', chCard.textContent.includes('上次第 3 题'));
+  ok('T14 restart offered', !!doc(d).querySelector('[data-act="restart-scope"]'));
+  again.click();                                          // re-enter
+  await wait(100);
+  ok('T14 resumes at q3 (not q1)', num().startsWith('3 /'));
+  d.window.close();
+}
+
+// T15 restart scope clears history and starts at q1 (with confirm)
+{
+  const d = boot();
+  await wait(120);
+  click(d, '.subject');
+  await wait(80);
+  doc(d).querySelector('[data-act="start-chapter"]').click();
+  await wait(80);
+  click(d, '.opt');
+  await wait(400);
+  click(d, '#backBtn');
+  await wait(100);
+  click(d, '[data-act="restart-scope"]');
+  await wait(60);
+  ok('T15 restart asks confirm', doc(d).getElementById('modal').textContent.includes('重新练习本章'));
+  click(d, '[data-act="confirm-ok"]');
+  await wait(120);
+  ok('T15 restarted at q1', doc(d).querySelector('.q-head .num').textContent.trim().startsWith('1 /'));
+  ok('T15 history cleared', Object.keys(JSON.parse(d.window.localStorage.getItem('nuclear_qbank_v1')).history).length === 0);
+  d.window.close();
+}
+
+// T16 memorize mode shows answers, marks and advances
+{
+  const d = boot();
+  await wait(120);
+  click(d, '.subject');
+  await wait(80);
+  click(d, '[data-act="start-memorize"]');               // subject-level
+  await wait(100);
+  ok('T16 memorize tag', doc(d).querySelector('.tag').textContent === '背题');
+  ok('T16 answer revealed', !!doc(d).querySelector('.opt.right') &&
+    doc(d).querySelector('.feedback').textContent.includes('正确答案'));
+  ok('T16 no answer buttons', !doc(d).querySelector('[data-act="pick"]'));
+  click(d, '[data-act="memorize-mark"][data-ok="0"]');   // not remembered
+  await wait(80);
+  ok('T16 advanced to q2', doc(d).querySelector('.q-head .num').textContent.trim().startsWith('2 /'));
+  ok('T16 added to wrong book', JSON.parse(d.window.localStorage.getItem('nuclear_qbank_v1')).wrong.length === 1);
   d.window.close();
 }
 
