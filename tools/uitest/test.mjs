@@ -188,9 +188,39 @@ let examSeed = null;
   click(d, '#menuBtn');
   await wait(80);
   const txt = doc(d).getElementById('app').textContent;
-  ok('T11 settings app version', txt.includes('应用版本：v1.1.0'));
+  ok('T11 settings app version', txt.includes('应用版本：v1.2.0'));
   ok('T11 settings bank version', txt.includes('题库版本：'));
   ok('T11 settings run mode', txt.includes('离线单文件版'));
+  d.window.close();
+}
+
+// T12 bottom tab bar: visibility, active state, collect kind switch, hidden in quiz
+{
+  const d = boot();
+  await wait(120);
+  const bar = doc(d).getElementById('tabbar');
+  ok('T12 tabbar visible on home', bar.hidden === false && bar.querySelectorAll('.tab').length === 4);
+  ok('T12 home tab active', bar.querySelectorAll('.tab')[0].classList.contains('on'));
+  bar.querySelectorAll('.tab')[2].click(); // search
+  await wait(120);
+  ok('T12 search tab active', d.window.location.hash === '#/search' &&
+    bar.querySelectorAll('.tab')[2].classList.contains('on'));
+  bar.querySelectorAll('.tab')[1].click(); // collect
+  await wait(150);
+  ok('T12 collect tab active', d.window.location.hash === '#/collect' &&
+    bar.querySelectorAll('.tab')[1].classList.contains('on'));
+  ok('T12 kind seg present', !!doc(d).querySelector('[data-act="col-kind"][data-kind="fav"]'));
+  click(d, '[data-act="col-kind"][data-kind="fav"]');
+  await wait(80);
+  ok('T12 switch to fav', doc(d).getElementById('title').textContent === '收藏夹');
+  // quiz hides tabbar
+  click(d, '#backBtn');
+  await wait(120);
+  click(d, '.subject');
+  await wait(80);
+  click(d, '[data-act="start-seq"]');
+  await wait(80);
+  ok('T12 tabbar hidden in quiz', doc(d).getElementById('tabbar').hidden === true);
   d.window.close();
 }
 

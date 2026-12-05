@@ -2,7 +2,7 @@
   'use strict';
 
   const STORE_KEY = 'nuclear_qbank_v1';
-  const APP_VERSION = '1.1.0';
+  const APP_VERSION = '1.2.0';
   const LETTERS = ['A', 'B', 'C', 'D', 'E'];
   const TRACK_LABELS = { common: '必考', engineering: '核工程', technology: '核技术' };
   const TYPE_LABELS = { single: '单选题', multi: '多选题', case: '案例分析', short: '问答题' };
@@ -16,6 +16,7 @@
   const timerEl = $('#timer');
   const modalEl = $('#modal');
   const toastEl = $('#toast');
+  const tabbarEl = $('#tabbar');
 
   // ---------- state ----------
   const defaultState = () => ({
@@ -433,6 +434,38 @@
     navigate('#/result');
   }
 
+  // ---------- bottom tab bar (mirrors Android NavigationBar) ----------
+  const TABS = [
+    {
+      to: '#/', label: '题库', match: h => h === '#/' || h === '',
+      ic: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>',
+    },
+    {
+      to: '#/collect', label: '错题/收藏', match: h => h.startsWith('#/collect') || h.startsWith('#/wrong') || h.startsWith('#/fav'),
+      ic: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><line x1="12" y1="10" x2="12" y2="15"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>',
+    },
+    {
+      to: '#/search', label: '搜索', match: h => h.startsWith('#/search'),
+      ic: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>',
+    },
+    {
+      to: '#/settings', label: '设置', match: h => h.startsWith('#/settings'),
+      ic: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>',
+    },
+  ];
+
+  function updateTabbar(hash) {
+    const show = TABS.some(t => t.match(hash));
+    tabbarEl.hidden = !show;
+    document.body.classList.toggle('with-tabbar', show);
+    if (!show) return;
+    if (!tabbarEl.childElementCount) {
+      tabbarEl.innerHTML = TABS.map(t =>
+        `<button class="tab" data-act="go" data-to="${t.to}"><span class="ic">${t.ic}</span><span>${t.label}</span></button>`).join('');
+    }
+    $$('.tab', tabbarEl).forEach((el, i) => el.classList.toggle('on', TABS[i].match(hash)));
+  }
+
   // ---------- router ----------
   function navigate(hash) {
     if (location.hash === hash) render();
@@ -449,6 +482,7 @@
     closeModal();
     const hash = location.hash || '#/';
     if (!hash.startsWith('#/quiz')) stopTimer();
+    updateTabbar(hash);
     try {
       await loadIndex();
       if (hash === '#/' || hash === '') {
@@ -474,14 +508,12 @@
       } else if (hash === '#/result') {
         if (!lastResult) return navigate('#/');
         renderResult();
-      } else if (hash === '#/wrong') {
-        renderLoading('错题本');
+      } else if (hash === '#/collect' || hash === '#/wrong' || hash === '#/fav') {
+        if (hash === '#/wrong') colKind = 'wrong';
+        if (hash === '#/fav') colKind = 'fav';
+        renderLoading(colKind === 'wrong' ? '错题本' : '收藏夹');
         await loadAllSubjects();
-        renderCollection('wrong');
-      } else if (hash === '#/fav') {
-        renderLoading('收藏夹');
-        await loadAllSubjects();
-        renderCollection('fav');
+        renderCollection(colKind);
       } else if (hash === '#/search') {
         renderLoading('全库搜索');
         await loadAllSubjects();
@@ -903,6 +935,7 @@
   }
 
   let colFilter = 'all';
+  let colKind = 'wrong';
   function renderCollection(kind) {
     const isWrong = kind === 'wrong';
     setHeader(isWrong ? '错题本' : '收藏夹', true, '#/');
@@ -912,6 +945,10 @@
 
     appEl.innerHTML = `
       <div class="card">
+        <div class="seg" style="margin-bottom:10px">
+          <button class="${kind === 'wrong' ? 'on' : ''}" data-act="col-kind" data-kind="wrong">错题本 (${state.wrong.length})</button>
+          <button class="${kind === 'fav' ? 'on' : ''}" data-act="col-kind" data-kind="fav">收藏夹 (${state.fav.length})</button>
+        </div>
         <div class="seg" style="margin-bottom:10px">
           <button class="${colFilter === 'all' ? 'on' : ''}" data-act="col-filter" data-val="all" data-kind="${kind}">全部(${items.length})</button>
           ${bankIndex.subjects.map(s => {
@@ -1015,7 +1052,7 @@
 
       <div class="card muted">
         <div>应用版本：v${APP_VERSION}</div>
-        <div>本版要点：模拟考续考与退出确认、计时恢复、首屏骨架屏、“教材原说明”文案</div>
+        <div>本版要点：底部标签导航（题库/错题·收藏/搜索/设置）、模拟考续考与退出确认、计时恢复、首屏骨架屏</div>
         <div>题库版本：${esc(bankIndex?.version || '-')}</div>
         <div>构建时间：${esc(bankIndex?.built_at || '-')}</div>
         <div>运行模式：${window.__SINGLE_FILE__ ? '离线单文件版' : 'PWA 离线应用'}</div>
@@ -1372,6 +1409,12 @@
       return navigate('#/quiz');
     }
 
+    if (act === 'col-kind') {
+      colKind = el.dataset.kind;
+      colFilter = 'all';
+      if ((location.hash || '') !== '#/collect') return navigate('#/collect');
+      return renderCollection(colKind);
+    }
     if (act === 'col-filter') {
       colFilter = el.dataset.val;
       return renderCollection(el.dataset.kind);

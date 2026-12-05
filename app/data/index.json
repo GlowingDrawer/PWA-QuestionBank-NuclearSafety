@@ -1,5 +1,5 @@
 {
- "built_at": "2026-12-06T03:47:00",
+ "built_at": "2026-12-06T04:06:13",
  "subjects": [
   {
    "id": "law",
@@ -41,5 +41,5 @@
    "file": "data/case.json"
   }
  ],
- "version": "bbda186b24"
+ "version": "b5e6f05d1d"
 }
