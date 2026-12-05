@@ -20,7 +20,7 @@ function ok(name, cond) {
   console.log('PASS ' + name);
 }
 
-function boot({ hash = '#/', seed = null, pwa = false } = {}) {
+function boot({ hash = '#/', seed = null, pwa = false, prefs = null } = {}) {
   const vc = new VirtualConsole();
   vc.on('jsdomError', e => {
     if (!/Not implemented/.test(e.message)) console.error('JSDOM ERROR:', e.message);
@@ -31,6 +31,7 @@ function boot({ hash = '#/', seed = null, pwa = false } = {}) {
     pretendToBeVisual: true,
     virtualConsole: vc,
     beforeParse(window) {
+      if (prefs) window.localStorage.setItem('nuclear_qbank_v1', JSON.stringify({ prefs }));
       if (seed) window.localStorage.setItem(SESSION_KEY, seed);
       if (pwa) {
         window.fetch = async u => {
@@ -117,15 +118,22 @@ let examSeed = null;
   d.window.close();
 }
 
-// T6 expired while away -> auto finish on resume
+// T6 expired while away -> default: keep answering in overtime (spec 10.2); pref on: auto-finish
 {
   const snap = JSON.parse(examSeed);
   snap.endAt = Date.now() - 5000;
   const d = boot({ hash: '#/quiz', seed: JSON.stringify(snap) });
   await wait(250);
-  ok('T6 expired auto-finish to result', !!doc(d).querySelector('.score'));
-  ok('T6 session cleared after finish', d.window.localStorage.getItem(SESSION_KEY) === null);
+  ok('T6 default keeps quiz on expiry', d.window.location.hash === '#/quiz' && !!doc(d).querySelector('.opt'));
+  ok('T6 timer shows overtime', doc(d).getElementById('timer').textContent.includes('超时 +'));
+  ok('T6 still resumable (session kept)', d.window.localStorage.getItem(SESSION_KEY) !== null);
   d.window.close();
+  // preference on -> auto submit
+  const d2 = boot({ hash: '#/quiz', seed: JSON.stringify(snap), prefs: { examAutoSubmit: true } });
+  await wait(300);
+  ok('T6 pref on auto-finishes to result', !!doc(d2).querySelector('.score'));
+  ok('T6 result records overtime', doc(d2).getElementById('app').textContent.includes('超时'));
+  d2.window.close();
 }
 
 // T7 practice session persists & restores without timer
@@ -191,15 +199,16 @@ let examSeed = null;
 {
   const d = boot();
   await wait(120);
-  doc(d).querySelectorAll('#tabbar .tab')[3].click(); // settings tab
+  doc(d).querySelectorAll('#tabbar .tab')[4].click(); // settings tab (5 tabs)
   await wait(80);
   const txt = doc(d).getElementById('app').textContent;
-  ok('T11 settings app version', txt.includes('应用版本：v1.5.0'));
+  ok('T11 settings app version', txt.includes('应用版本：v1.6.0'));
   ok('T11 settings bank version', txt.includes('题库版本：'));
   ok('T11 settings run mode', txt.includes('离线单文件版'));
   ok('T11 no release notes line', !txt.includes('本版要点'));
-  ok('T11 versions on one line', /应用版本：v1\.5\.0 · 题库版本：/.test(txt));
+  ok('T11 versions on one line', /应用版本：v1\.6\.0 · 题库版本：/.test(txt));
   ok('T11 explain-collapse toggle in settings', !!doc(d).querySelector('[data-act="toggle-pref"][data-key="explainCollapsed"]'));
+  ok('T11 auto-submit toggle in settings (default off)', (() => { const c = doc(d).querySelector('[data-act="toggle-pref"][data-key="examAutoSubmit"]'); return !!c && !c.checked; })());
   d.window.close();
 }
 
@@ -208,12 +217,12 @@ let examSeed = null;
   const d = boot();
   await wait(120);
   const bar = doc(d).getElementById('tabbar');
-  ok('T12 tabbar visible on home', bar.hidden === false && bar.querySelectorAll('.tab').length === 4);
+  ok('T12 tabbar visible on home', bar.hidden === false && bar.querySelectorAll('.tab').length === 5);
   ok('T12 home tab active', bar.querySelectorAll('.tab')[0].classList.contains('on'));
-  bar.querySelectorAll('.tab')[2].click(); // search
+  bar.querySelectorAll('.tab')[3].click(); // search
   await wait(120);
   ok('T12 search tab active', d.window.location.hash === '#/search' &&
-    bar.querySelectorAll('.tab')[2].classList.contains('on'));
+    bar.querySelectorAll('.tab')[3].classList.contains('on'));
   bar.querySelectorAll('.tab')[1].click(); // collect
   await wait(150);
   ok('T12 collect tab active', d.window.location.hash === '#/collect' &&
@@ -493,6 +502,117 @@ let examSeed = null;
   await wait(80);
   ok('T23 memorize never collapses', !!doc(d2).querySelector('.explain:not(.collapsed)'));
   d2.window.close();
+}
+
+// T24 mastery: wrong -> entry (wrong=1, streak=0); two consecutive right -> mastered; wrong again -> reset
+{
+  const d = boot();
+  await wait(120);
+  click(d, '.subject');
+  await wait(80);
+  doc(d).querySelector('[data-act="start-chapter"]').click();   // law official chapter: 2 questions
+  await wait(80);
+  // learn the correct answer of q1 by viewing it (not scored), then restart the chapter
+  click(d, '[data-act="view-answer"]'); await wait(80);
+  const ans = (doc(d).querySelector('.feedback').textContent.match(/正确答案：([A-E])/) || [])[1];
+  ok('T24 answer letter parsed', !!ans);
+  click(d, '#backBtn'); await wait(100);            // back -> subject page (chapter cards visible)
+
+  const entry = () => {
+    const st = JSON.parse(d.window.localStorage.getItem('nuclear_qbank_v1'));
+    const id = Object.keys(st.wrongEntries)[0];
+    return id ? { id, ...st.wrongEntries[id] } : null;
+  };
+  const answer = key => { click(d, `[data-act="pick"][data-key="${key}"]`); };
+
+  // 1) wrong answer -> entry created, streak 0
+  const wrongKey = ans === 'A' ? 'B' : 'A';
+  doc(d).querySelector('[data-act="start-chapter"]').click(); await wait(80);
+  answer(wrongKey); await wait(100);
+  const e1 = entry();
+  ok('T24 wrong creates entry (wrong=1, streak=0, not mastered)', e1 && e1.wrong === 1 && e1.streak === 0 && !e1.mastered);
+  const qid = e1.id;
+  // 2) right once -> streak 1, still not mastered
+  click(d, '#backBtn'); await wait(100);
+  doc(d).querySelector('[data-act="start-chapter"]').click(); await wait(80);
+  answer(ans); await wait(100);
+  const e2 = JSON.parse(d.window.localStorage.getItem('nuclear_qbank_v1')).wrongEntries[qid];
+  ok('T24 one right -> streak 1, not mastered', e2.streak === 1 && !e2.mastered);
+  // 3) right again -> streak 2 -> mastered
+  click(d, '#backBtn'); await wait(100);
+  doc(d).querySelector('[data-act="start-chapter"]').click(); await wait(80);
+  answer(ans); await wait(100);
+  const e3 = JSON.parse(d.window.localStorage.getItem('nuclear_qbank_v1')).wrongEntries[qid];
+  ok('T24 two consecutive right -> mastered', e3.streak === 2 && e3.mastered === true);
+  // 4) wrong again -> reset, un-mastered
+  click(d, '#backBtn'); await wait(100);
+  doc(d).querySelector('[data-act="start-chapter"]').click(); await wait(80);
+  answer(wrongKey); await wait(100);
+  const e4 = JSON.parse(d.window.localStorage.getItem('nuclear_qbank_v1')).wrongEntries[qid];
+  ok('T24 wrong after mastery -> reset (wrong=2, streak=0, not mastered)', e4.wrong === 2 && e4.streak === 0 && !e4.mastered);
+  // wrong book shows status line + filter + actions
+  doc(d).querySelectorAll('#tabbar .tab')[1].click(); await wait(150);
+  const wtxt = doc(d).getElementById('app').textContent;
+  ok('T24 wrong book shows status + actions', wtxt.includes('未掌握') && wtxt.includes('错 2 次') &&
+    !!doc(d).querySelector('[data-act="wrong-filter"][data-val="mastered"]') && !!doc(d).querySelector('[data-act="set-mastered"]'));
+  click(d, '[data-act="set-mastered"][data-ok="1"]'); await wait(80);
+  ok('T24 manual mark mastered', JSON.parse(d.window.localStorage.getItem('nuclear_qbank_v1')).wrongEntries[qid].mastered === true);
+  d.window.close();
+}
+
+// T25 history: practice exit writes a record; exam writes a record with overtime; detail page + review
+{
+  const d = boot();
+  await wait(120);
+  click(d, '.subject');
+  await wait(80);
+  click(d, '[data-act="start-seq"]');                 // 20+ questions so record is visible (>5)
+  await wait(80);
+  for (let i = 0; i < 6; i++) {
+    click(d, '.opt'); await wait(60);
+    const sm = doc(d).querySelector('[data-act="submit-multi"]');
+    if (sm) { if (sm.disabled) { click(d, '.opt:nth-of-type(2)'); await wait(60); } sm.click(); await wait(60); }
+    const nx = doc(d).querySelector('[data-act="next"]');
+    if (nx && !nx.disabled) { nx.click(); await wait(60); }
+  }
+  click(d, '#backBtn');                               // leave -> record
+  await wait(120);
+  const recs = JSON.parse(d.window.localStorage.getItem('nuclear_qbank_v1')).records;
+  ok('T25 practice exit wrote record', recs.length === 1 && recs[0].mode === 'practice' && recs[0].answered >= 6);
+  // history page
+  doc(d).querySelectorAll('#tabbar .tab')[2].click();  // 历史 tab (index 2 now)
+  await wait(100);
+  ok('T25 history page lists record', d.window.location.hash === '#/history' && !!doc(d).querySelector('.list-item.rec'));
+  ok('T25 tabbar has 5 tabs', doc(d).querySelectorAll('#tabbar .tab').length === 5);
+  click(d, '.list-item.rec');
+  await wait(150);
+  ok('T25 detail page', d.window.location.hash.startsWith('#/history/') && !!doc(d).querySelector('.score'));
+  click(d, '[data-act="review-record"]');
+  await wait(100);
+  ok('T25 review session', d.window.location.hash === '#/quiz' && !!doc(d).querySelector('.feedback'));
+  d.window.close();
+}
+
+// T26 same-scope dedupe + short records hidden
+{
+  const seed = JSON.stringify({ records: [
+    { id: 'a', mode: 'practice', subject: 'law', scope: { kind: 'subject', id: 'law' }, count: 3, answered: 3, correct: 1, durationSec: 10, ts: 1 },
+    { id: 'b', mode: 'practice', subject: 'law', scope: { kind: 'subject', id: 'law' }, count: 20, answered: 20, correct: 10, durationSec: 100, ts: 2 },
+    { id: 'c', mode: 'exam', subject: 'law', scope: null, count: 10, answered: 10, correct: 9, durationSec: 100, ts: 3 },
+  ] });
+  const d = boot({ hash: '#/history', prefs: { __seed: true } });
+  await wait(120);
+  // seed via state is loaded at boot, so inject before boot instead:
+  d.window.close();
+  const vc = new VirtualConsole();
+  const dom = new JSDOM(HTML, { url: 'http://localhost/#/history', runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
+    beforeParse(w) { w.localStorage.setItem('nuclear_qbank_v1', seed); } });
+  await wait(200);
+  const txt = dom.window.document.getElementById('app').textContent;
+  ok('T26 short record hidden with hint', txt.includes('1 条 ≤5 题的短记录已自动隐藏') && !txt.includes('答对 1/3'));
+  ok('T26 long records shown', txt.includes('50%') && txt.includes('90%'));
+  ok('T26 practice + exam both listed', txt.includes('练习') && txt.includes('考试'));
+  dom.window.close();
 }
 
 console.log(`\nALL ${passed} ASSERTIONS PASSED`);

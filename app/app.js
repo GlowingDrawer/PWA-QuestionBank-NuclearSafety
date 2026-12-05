@@ -2,7 +2,7 @@
   'use strict';
 
   const STORE_KEY = 'nuclear_qbank_v1';
-  const APP_VERSION = '1.5.0';
+  const APP_VERSION = '1.6.0';
   const LETTERS = ['A', 'B', 'C', 'D', 'E'];
   const TRACK_LABELS = { common: '必考', engineering: '核工程', technology: '核技术' };
   const TYPE_LABELS = { single: '单选题', multi: '多选题', case: '案例分析', short: '问答题' };
@@ -23,16 +23,18 @@
     track: 'engineering',
     history: {},
     wrong: [],
+    wrongEntries: {},          // { [qid]: { wrong, streak, mastered, first } }
     fav: [],
     notes: {},
     exams: [],
+    records: [],               // 统一历史记录（练习 + 考试，含逐题快照）
     progress: {},
     prefs: {
       fontSize: 16,
       autoNext: false,
       showSource: true,
-      removeWrongOnRight: true,
       explainCollapsed: false,   // 解析默认收起（全局记忆，规格 §8.1）
+      examAutoSubmit: false,     // 到时自动交卷（规格 §10.2：默认关）
     },
   });
 
@@ -48,9 +50,11 @@
         prefs: { ...base.prefs, ...(parsed.prefs || {}) },
         history: parsed.history || {},
         wrong: Array.isArray(parsed.wrong) ? parsed.wrong : [],
+        wrongEntries: parsed.wrongEntries && typeof parsed.wrongEntries === 'object' ? parsed.wrongEntries : {},
         fav: Array.isArray(parsed.fav) ? parsed.fav : [],
         notes: parsed.notes || {},
         exams: Array.isArray(parsed.exams) ? parsed.exams : [],
+        records: Array.isArray(parsed.records) ? parsed.records : [],
         progress: parsed.progress && typeof parsed.progress === 'object' ? parsed.progress : {},
       };
     } catch {
@@ -179,7 +183,32 @@
     return `${d.getMonth() + 1}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
-  function recordResult(qid, ok, lastAns, fromWrongBook = false) {
+  // ---------- 错题掌握机制（规格 §11）----------
+  // 错题条目：{ wrong: 错次, streak: 连续答对, mastered: 已掌握, first: 首错时间 }
+  // 答错：错次+1、连对清零、取消掌握；答对：连对+1，连续 2 次自动掌握。
+  function wrongEntry(qid) {
+    return state.wrongEntries[qid] || null;
+  }
+  function isWrongActive(qid) {
+    const e = wrongEntry(qid);
+    return !!e && !e.mastered;
+  }
+  function recordWrongHit(qid) {
+    const e = state.wrongEntries[qid] || { wrong: 0, streak: 0, mastered: false, first: Date.now() };
+    e.wrong++;
+    e.streak = 0;
+    e.mastered = false;
+    state.wrongEntries[qid] = e;
+    if (!state.wrong.includes(qid)) state.wrong.unshift(qid);
+  }
+  function recordWrongRight(qid) {
+    const e = state.wrongEntries[qid];
+    if (!e) return;
+    e.streak = (e.streak || 0) + 1;
+    if (e.streak >= 2) e.mastered = true;
+  }
+
+  function recordResult(qid, ok, lastAns) {
     const prev = state.history[qid] || { ok: false, count: 0, wrong: 0 };
     state.history[qid] = {
       ok,
@@ -189,11 +218,49 @@
       ts: Date.now(),
     };
     if (!ok) {
-      if (!state.wrong.includes(qid)) state.wrong.unshift(qid);
-    } else if (fromWrongBook && state.prefs.removeWrongOnRight) {
-      state.wrong = state.wrong.filter(id => id !== qid);
+      recordWrongHit(qid);
+    } else {
+      recordWrongRight(qid);
     }
     saveState();
+  }
+
+  // ---------- 历史记录（规格 §12）----------
+  // 同一（范围 + 模式）只保留最新一条；上限 200 条；≤5 题的短记录在历史页隐藏。
+  const HISTORY_MAX = 200;
+  function scopeKeyOf(r) {
+    const s = r.scope ? `${r.scope.kind}:${r.scope.id}` : `s:${r.subject || ''}`;
+    return `${s}|${r.mode}`;
+  }
+  function addHistoryRecord(rec) {
+    state.records = Array.isArray(state.records) ? state.records : [];
+    const key = scopeKeyOf(rec);
+    const kept = state.records.filter(r => scopeKeyOf(r) !== key);
+    kept.unshift({ id: 'h_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), ts: Date.now(), ...rec });
+    state.records = kept.slice(0, HISTORY_MAX);
+    saveState();
+  }
+  function visibleRecords() {
+    return (state.records || []).filter(r => (r.count || 0) > 5);
+  }
+  // 练习退出时落一条历史（不写进度，只记录本次会话）
+  function recordPracticeHistory() {
+    const s = session;
+    if (!s || s.mode !== 'practice' || s.memorize || s.finished) return;
+    const answered = s.questions.filter(q => s.submitted[q.id]);
+    if (!answered.length) return;
+    let correct = 0;
+    answered.forEach(q => {
+      if (q.type === 'case') { if (gradeCaseQuestion(q, s.answers[q.id], s.caseChecks).ok) correct++; }
+      else if (isCorrect(q, s.answers[q.id]) && !s.viewed[q.id]) correct++;
+    });
+    addHistoryRecord({
+      mode: 'practice',
+      subject: s.subject, subjectName: s.subjectName, scope: s.scope, title: s.title, track: state.track,
+      correct, answered: answered.length, count: s.questions.length,
+      durationSec: Math.round((Date.now() - s.startedAt) / 1000),
+      snapshot: s.questions.map(q => ({ qid: q.id, ans: s.answers[q.id] || null, checks: q.type === 'case' ? s.caseChecks : null })),
+    });
   }
 
   function toggleFav(qid) {
@@ -336,18 +403,30 @@
   }
 
   // 幂等：回到答题页时按 endAt 恢复倒计时（修复离开再返回停摆）
+  // 到点行为（规格 §10.2）：默认不自动交卷，仅提示并累计超时；开启偏好才自动交卷
   function startExamTimer() {
     if (examInterval || !session || session.mode !== 'exam' || session.finished || !session.durationSec) return;
+    let overtimeNotified = false;
     const tick = () => {
       if (!session || session.mode !== 'exam' || session.finished) return stopTimer();
       const left = Math.ceil((session.endAt - Date.now()) / 1000);
       timerEl.hidden = false;
+      if (left <= 0) {
+        const over = -left;
+        timerEl.textContent = `超时 +${fmtTime(over)}`;
+        timerEl.classList.add('urgent');
+        if (!overtimeNotified) {
+          overtimeNotified = true;
+          if (state.prefs.examAutoSubmit) {
+            toast('考试时间到，系统自动交卷');
+            return finishExam();
+          }
+          toast('考试时间到，已进入超时；可继续作答，交卷后记录超时时长');
+        }
+        return;
+      }
       timerEl.textContent = fmtTime(left);
       timerEl.classList.toggle('urgent', left <= 600);
-      if (left <= 0) {
-        toast('考试时间到，系统自动交卷');
-        finishExam();
-      }
     };
     tick();
     examInterval = setInterval(tick, 1000);
@@ -415,6 +494,7 @@
     session.finished = true;
     clearSavedSession();
     const elapsed = Math.round((Date.now() - session.startedAt) / 1000);
+    const overtimeSec = session.endAt ? Math.max(0, Math.round((Date.now() - session.endAt) / 1000)) : 0;
     let score = 0;
     let maxScore = 0;
     let singleOk = 0, singleTot = 0, multiOk = 0, multiTot = 0, caseOk = 0, caseTot = 0;
@@ -458,21 +538,29 @@
       passScore,
       pass,
       durationSec: elapsed,
+      overtimeSec,
       singleOk, singleTot, multiOk, multiTot, caseOk, caseTot,
       session,
     };
-    state.exams.unshift({
-      id: lastResult.id,
-      subject: lastResult.subject,
+    addHistoryRecord({
+      mode: 'exam',
+      subject: session.subject,
       subjectName: lastResult.subjectName,
-      track: lastResult.track,
-      ts: lastResult.ts,
-      score,
-      total: maxScore,
-      pass,
+      scope: session.scope || null,
+      title: session.title,
+      track: state.track,
+      score, total: maxScore, pass,
+      correct: singleOk + multiOk + caseOk,
+      answered: session.questions.length,
+      count: session.questions.length,
       durationSec: elapsed,
+      overtimeSec,
+      snapshot: session.questions.map(q => ({
+        qid: q.id,
+        ans: session.answers[q.id] || null,
+        checks: q.type === 'case' ? session.caseChecks : null,
+      })),
     });
-    state.exams = state.exams.slice(0, 20);
     saveState();
     navigate('#/result');
   }
@@ -486,6 +574,10 @@
     {
       to: '#/collect', label: '错题/收藏', match: h => h.startsWith('#/collect') || h.startsWith('#/wrong') || h.startsWith('#/fav'),
       ic: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><line x1="12" y1="10" x2="12" y2="15"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>',
+    },
+    {
+      to: '#/history', label: '历史', match: h => h.startsWith('#/history'),
+      ic: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
     },
     {
       to: '#/search', label: '搜索', match: h => h.startsWith('#/search'),
@@ -544,7 +636,7 @@
             await restoreSession(saved);
           }
           if (!session) return navigate('#/');
-          if (session.mode === 'exam' && !session.finished && session.endAt && Date.now() >= session.endAt) {
+          if (session.mode === 'exam' && !session.finished && session.endAt && Date.now() >= session.endAt && state.prefs.examAutoSubmit) {
             toast('离开期间考试时间已到，系统自动交卷');
             return finishExam();
           }
@@ -563,6 +655,11 @@
         renderLoading('全库搜索');
         await loadAllSubjects();
         renderSearch();
+      } else if (hash === '#/history') {
+        renderHistory();
+      } else if (hash.startsWith('#/history/')) {
+        await loadAllSubjects();
+        renderHistoryDetail(hash.slice('#/history/'.length));
       } else if (hash === '#/settings') {
         renderSettings();
       } else {
@@ -651,17 +748,24 @@
         </div>`;
     }).join('');
 
-    const recentHtml = state.exams.length ? `
+    const recent = visibleRecords().slice(0, 3);
+    const recentHtml = recent.length ? `
       <div class="card">
-        <h3>最近模拟考</h3>
-        ${state.exams.slice(0, 5).map(e => `
-          <div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)">
+        <div class="row" style="margin-bottom:6px">
+          <h3 class="grow" style="margin:0">最近记录</h3>
+          <button class="btn mini" data-act="go" data-to="#/history">全部</button>
+        </div>
+        ${recent.map(r => {
+          const pct = r.answered ? Math.round(r.correct / r.answered * 100) : 0;
+          const label = r.mode === 'exam' ? '考试' : '练习';
+          return `          <div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)">
             <div class="grow">
-              <div>${esc(e.subjectName)} <span class="tag ${e.track}">${TRACK_LABELS[e.track] || '全部'}</span></div>
-              <div class="muted">${fmtDate(e.ts)} · 用时 ${fmtTime(e.durationSec)}</div>
+              <div><span class="tag${r.mode === 'exam' ? ' official' : ''}">${label}</span>${esc(r.title || r.subjectName || '')}</div>
+              <div class="muted">${fmtDate(r.ts)} · ${r.correct}/${r.answered} 题 · 用时 ${fmtTime(r.durationSec)}</div>
             </div>
-            <b style="color:${e.pass ? 'var(--ok)' : 'var(--bad)'}">${e.score}/${e.total}</b>
-          </div>`).join('')}
+            <b style="color:${pct >= 90 ? 'var(--ok)' : pct >= 60 ? 'var(--text)' : 'var(--bad)'}">${pct}%</b>
+          </div>`;
+        }).join('')}
       </div>` : '';
 
     const noticeHtml = totalAll < 30 ? `
@@ -1101,6 +1205,7 @@
         <div class="${r.pass ? 'pass' : 'fail'}" style="margin:6px 0 12px">${r.pass ? `✓ 通过（及格线 ${r.passScore} 分）` : `未及格（及格线 ${r.passScore} 分）`}</div>
         <div class="stats" style="justify-content:center">
           <span>用时 <b>${fmtTime(r.durationSec)}</b></span>
+          ${r.overtimeSec ? `<span class="verdict overtime" style="padding:0">超时 <b>${fmtTime(r.overtimeSec)}</b></span>` : ''}
           ${r.singleTot ? `<span>单选 <b>${r.singleOk}/${r.singleTot}</b></span>` : ''}
           ${r.multiTot ? `<span>多选 <b>${r.multiOk}/${r.multiTot}</b></span>` : ''}
           ${r.caseTot ? `<span>案例 <b>${r.caseOk}/${r.caseTot}</b></span>` : ''}
@@ -1128,12 +1233,17 @@
 
   let colFilter = 'all';
   let colKind = 'wrong';
+  let wrongFilter = 'all';     // all | pending | mastered
   function renderCollection(kind) {
     const isWrong = kind === 'wrong';
     setHeader(isWrong ? '错题本' : '收藏夹', true, '#/');
     const ids = isWrong ? state.wrong : state.fav;
     const items = ids.map(findQuestion).filter(Boolean);
     const filtered = colFilter === 'all' ? items : items.filter(q => q.subject === colFilter);
+    const shown = !isWrong || wrongFilter === 'all' ? filtered
+      : filtered.filter(q => wrongFilter === 'mastered' ? wrongEntry(q.id)?.mastered : !wrongEntry(q.id)?.mastered);
+    // 练习入口跟随掌握筛选
+    const colStartList = shown;
 
     appEl.innerHTML = `
       <div class="card">
@@ -1148,17 +1258,141 @@
             return `<button class="${colFilter === s.id ? 'on' : ''}" data-act="col-filter" data-val="${s.id}" data-kind="${kind}">${s.name.replace('核安全', '').slice(0, 4)}(${c})</button>`;
           }).join('')}
         </div>
+        ${isWrong ? `
+        <div class="seg" style="margin-bottom:10px">
+          ${[['all', '全部'], ['pending', '未掌握'], ['mastered', '已掌握']].map(([k, label]) => {
+            const n = k === 'all' ? filtered.length : filtered.filter(q => k === 'mastered' ? wrongEntry(q.id)?.mastered : !wrongEntry(q.id)?.mastered).length;
+            return `<button class="${wrongFilter === k ? 'on' : ''}" data-act="wrong-filter" data-val="${k}">${label}(${n})</button>`;
+          }).join('')}
+        </div>` : ''}
         <div class="row">
-          <button class="btn primary grow" data-act="start-col" data-kind="${kind}"${filtered.length ? '' : ' disabled'}>开始练习 (${filtered.length})</button>
+          <button class="btn primary grow" data-act="start-col" data-kind="${kind}"${shown.length ? '' : ' disabled'}>开始练习 (${shown.length})</button>
           ${isWrong && filtered.length ? `<button class="btn danger" data-act="clear-wrong">清空</button>` : ''}
         </div>
       </div>
       <div class="card">
-        ${filtered.length ? filtered.map((q, i) => `
-          <div class="list-item" data-act="open-col-item" data-kind="${kind}" data-idx="${i}">
+        ${shown.length ? shown.map(q => {
+          const idx = filtered.indexOf(q);
+          const e = wrongEntry(q.id);
+          const status = !isWrong ? '' : e?.mastered
+            ? `<span class="tag mastered">已掌握</span><span class="muted">复练 ${e.wrong} 次 · 连续答对 ${e.streak || 0} 次</span>`
+            : `<span class="tag">未掌握</span><span class="muted">错 ${e?.wrong || 0} 次 · 连续答对 ${e?.streak || 0} 次</span>`;
+          return `
+          <div class="list-item" data-act="open-col-item" data-kind="${kind}" data-idx="${idx}">
             <div><span class="tag">${TYPE_LABELS[q.type]}</span><span class="muted">${esc(q.subjectName)}</span></div>
-            <div style="margin-top:4px">${esc((q.stem || q.title || q.scenario).slice(0, 80))}</div>
-          </div>`).join('') : `<div class="empty">${isWrong ? '目前没有错题，继续保持！' : '还没有收藏题目。'}</div>`}
+            <div style="margin:4px 0">${esc((q.stem || q.title || q.scenario).slice(0, 80))}</div>
+            ${isWrong ? `<div class="row" style="margin-top:6px">
+              <div class="grow" style="font-size:13px">${status}</div>
+              <button class="btn mini" data-act="set-mastered" data-id="${esc(q.id)}" data-ok="${e?.mastered ? '0' : '1'}">${e?.mastered ? '取消掌握' : '标记掌握'}</button>
+              <button class="btn mini danger" data-act="remove-wrong-entry" data-id="${esc(q.id)}">移除</button>
+            </div>` : ''}
+          </div>`;
+        }).join('') : `<div class="empty">${isWrong ? (items.length ? '当前筛选下没有错题' : '目前没有错题，继续保持！') : '还没有收藏题目。'}</div>`}
+      </div>
+    `;
+  }
+
+  // ---------- 历史页 / 复盘（规格 §12）----------
+  function recordById(id) {
+    return (state.records || []).find(r => r.id === id) || null;
+  }
+
+  function recordScopeLabel(r) {
+    if (r.scope && r.scope.kind === 'chapter') {
+      const b = banks[r.subject];
+      const ch = b?.chapters.find(c => c.id === r.scope.id);
+      if (ch) return (ch.part || ch.section).replace(/ · .*$/, '');
+    }
+    return r.title || r.subjectName || '';
+  }
+
+  function renderHistory() {
+    setHeader('历史记录', true, '#/');
+    const all = state.records || [];
+    const hidden = all.filter(r => (r.count || 0) <= 5).length;
+    const items = visibleRecords();
+    appEl.innerHTML = `
+      <div class="card">
+        <div class="row">
+          <div class="grow muted">共 ${items.length} 条可显示记录${hidden ? `，另有 ${hidden} 条 ≤5 题的短记录已自动隐藏` : ''}</div>
+          ${items.length ? `<button class="btn danger mini" data-act="clear-history">清空历史</button>` : ''}
+        </div>
+      </div>
+      ${items.length ? `<div class="card">
+        ${items.map(r => {
+          const pct = r.answered ? Math.round(r.correct / r.answered * 100) : 0;
+          const tone = pct >= 90 ? 'good' : '';
+          return `
+            <div class="list-item rec ${tone}" data-act="open-record" data-id="${esc(r.id)}">
+              <div class="row">
+                <div class="grow">
+                  <div><span class="tag${r.mode === 'exam' ? ' official' : ''}">${r.mode === 'exam' ? '考试' : '练习'}</span>${esc(recordScopeLabel(r))}</div>
+                  <div class="muted" style="margin-top:2px">${fmtDate(r.ts)} · 答对 ${r.correct}/${r.answered} · 用时 ${fmtTime(r.durationSec)}${r.overtimeSec ? ` · 超时 ${fmtTime(r.overtimeSec)}` : ''}</div>
+                </div>
+                <b style="color:${pct >= 90 ? 'var(--ok)' : pct >= 60 ? 'var(--text)' : 'var(--bad)'}">${pct}%</b>
+              </div>
+            </div>`;
+        }).join('')}
+      </div>` : `<div class="card"><div class="empty">没有可显示的答题记录<br><span class="muted">${hidden ? `少于等于 5 题的记录已自动隐藏（共 ${hidden} 条）` : '去题库里练习或参加模拟考试吧'}</span></div></div>`}
+    `;
+  }
+
+  // 复盘：用快照重建一个 review 会话（逐题回顾 + 答题卡跳题）
+  function openRecordReview(id, onlyWrong) {
+    const r = recordById(id);
+    if (!r) return navigate('#/history');
+    const qs = (r.snapshot || []).map(s => {
+      const q = findQuestion(s.qid);
+      return q ? { ...q, _ans: s.ans, _checks: s.checks } : null;
+    }).filter(Boolean);
+    if (!qs.length) return toast('该记录的题目已不在题库中');
+    const wrongOnly = qs.filter(q => q.type === 'case'
+      ? !gradeCaseQuestion(q, q._ans, q._checks).ok
+      : !isCorrect(q, q._ans));
+    const list = onlyWrong ? wrongOnly : qs;
+    if (!list.length) return toast('该次没有错题');
+    const answers = {}, checks = {};
+    list.forEach(q => { if (q._ans) answers[q.id] = q._ans; if (q._checks) Object.assign(checks, q._checks); });
+    session = {
+      title: (onlyWrong ? '错题复盘 · ' : '复盘 · ') + recordScopeLabel(r), mode: 'review',
+      subject: r.subject, subjectName: r.subjectName, questions: list, idx: 0,
+      answers, submitted: Object.fromEntries(list.map(q => [q.id, true])),
+      caseRevealed: {}, caseChecks: checks, flagged: {}, viewed: {}, scenarioCollapsed: {},
+      startedAt: Date.now(), durationSec: 0, endAt: 0, finished: true, backHash: '#/history/' + r.id,
+    };
+    navigate('#/quiz');
+  }
+
+  function renderHistoryDetail(id) {
+    const r = recordById(id);
+    if (!r) return navigate('#/history');
+    setHeader('记录复盘', true, '#/history');
+    const qs = (r.snapshot || []).map(s => ({ s, q: findQuestion(s.qid) })).filter(x => x.q);
+    const wrong = qs.filter(({ q, s }) => q.type === 'case' ? !gradeCaseQuestion(q, s.ans, s.checks).ok : !isCorrect(q, s.ans));
+    const pct = r.answered ? Math.round(r.correct / r.answered * 100) : 0;
+    appEl.innerHTML = `
+      <div class="card score">
+        <div class="muted"><span class="tag${r.mode === 'exam' ? ' official' : ''}">${r.mode === 'exam' ? '考试' : '练习'}</span>${esc(recordScopeLabel(r))}</div>
+        <div class="big">${pct}<span style="font-size:20px;color:var(--muted)">%</span></div>
+        <div class="muted" style="margin-top:4px">答对 ${r.correct} / 已答 ${r.answered}（共 ${r.count} 题）· ${fmtDate(r.ts)}</div>
+        <div class="stats" style="justify-content:center;margin-top:6px">
+          <span>用时 <b>${fmtTime(r.durationSec)}</b></span>
+          ${r.overtimeSec ? `<span style="color:var(--bad)">超时 <b>${fmtTime(r.overtimeSec)}</b></b></span>` : ''}
+          <span>错题 <b>${wrong.length}</b></span>
+        </div>
+      </div>
+      <div class="grid2" style="margin-bottom:12px">
+        <button class="btn primary" data-act="review-record" data-id="${esc(r.id)}">逐题回顾</button>
+        <button class="btn" data-act="review-record-wrong" data-id="${esc(r.id)}"${wrong.length ? '' : ' disabled'}>仅看错题 (${wrong.length})</button>
+      </div>
+      <div class="card">
+        <h3>答题详情</h3>
+        <div class="sheet-grid static">
+          ${qs.map(({ q, s }, i) => {
+            const ok = q.type === 'case' ? gradeCaseQuestion(q, s.ans, s.checks).ok : isCorrect(q, s.ans);
+            return `<button class="${ok ? 'right' : 'wrong'}${q.type === 'multi' ? ' multi' : ''}" data-act="review-record-at" data-id="${esc(r.id)}" data-idx="${i}">${i + 1}</button>`;
+          }).join('')}
+        </div>
       </div>
     `;
   }
@@ -1222,8 +1456,8 @@
           <input type="checkbox" style="width:22px;height:22px" data-act="toggle-pref" data-key="autoNext"${state.prefs.autoNext ? ' checked' : ''}>
         </div>
         <div class="setting row">
-          <div class="grow"><div>错题本答对后自动移出</div></div>
-          <input type="checkbox" style="width:22px;height:22px" data-act="toggle-pref" data-key="removeWrongOnRight"${state.prefs.removeWrongOnRight ? ' checked' : ''}>
+          <div class="grow"><div>到时自动交卷</div><div class="muted">关闭时考试时间到仅提示，可继续作答，交卷后记录超时时长</div></div>
+          <input type="checkbox" style="width:22px;height:22px" data-act="toggle-pref" data-key="examAutoSubmit"${state.prefs.examAutoSubmit ? ' checked' : ''}>
         </div>
         <div class="setting row">
           <div class="grow"><div>解析默认收起</div><div class="muted">答完题只显示一行预览，点击可展开；背题模式始终展开</div></div>
@@ -1291,6 +1525,16 @@
       onOk: () => { flushSession(); navigate(target); },
     });
     return true;
+  }
+
+  // 练习会话退出：落一条历史并清掉续考快照（考试不走这里，交卷时已记录）
+  function leaveQuiz(target) {
+    if (session && session.mode === 'practice') {
+      recordPracticeHistory();
+      session = null;
+      clearSavedSession();
+    }
+    navigate(target);
   }
 
   function confirmFinishModal() {
@@ -1414,6 +1658,7 @@
     if (e.target === backBtn) {
       const to = backBtn.dataset.to;
       if (guardLeaveQuiz(to || '#/')) return;
+      if ((location.hash || '').startsWith('#/quiz')) return leaveQuiz(to || '#/');
       if (to) navigate(to);
       else history.back();
       return;
@@ -1424,6 +1669,7 @@
 
     if (act === 'go') {
       if (guardLeaveQuiz(el.dataset.to)) return;
+      if ((location.hash || '').startsWith('#/quiz')) return leaveQuiz(el.dataset.to);
       return navigate(el.dataset.to);
     }
     if (act === 'close-modal') {
@@ -1489,7 +1735,7 @@
       renderLoading('恢复做题进度…');
       const restored = await restoreSession(snap);
       if (!restored) return renderHome();
-      if (session.mode === 'exam' && session.endAt && Date.now() >= session.endAt) {
+      if (session.mode === 'exam' && session.endAt && Date.now() >= session.endAt && state.prefs.examAutoSubmit) {
         toast('离开期间考试时间已到，系统自动交卷');
         return finishExam();
       }
@@ -1746,8 +1992,7 @@
       session = null;
       clearSavedSession();
       return navigate(to);
-    }
-    if (act === 'restart-or-exit' && session) {
+    }    if (act === 'restart-or-exit' && session) {
       const s = session;
       openConfirm({
         title: '本套已完成',
@@ -1757,7 +2002,7 @@
           if (s.scope) { clearProgress(s.scope); s.questions.forEach(q => { delete state.history[q.id]; }); saveState(); }
           startSession({ title: s.title, mode: 'practice', subject: s.subject, subjectName: s.subjectName, questions: s.questions, scope: s.scope, memorize: false, backHash: s.backHash });
         },
-        onCancel: () => { session = null; clearSavedSession(); navigate(s.backHash || '#/'); },
+        onCancel: () => leaveQuiz(s.backHash || '#/'),
       });
       return;
     }
@@ -1792,6 +2037,34 @@
       return navigate('#/quiz');
     }
 
+    if (act === 'open-record') return navigate('#/history/' + el.dataset.id);
+    if (act === 'review-record') return openRecordReview(el.dataset.id, false);
+    if (act === 'review-record-wrong') return openRecordReview(el.dataset.id, true);
+    if (act === 'review-record-at') {
+      openRecordReview(el.dataset.id, false);
+      if (session) { session.idx = Number(el.dataset.idx); renderQuiz(); }
+      return;
+    }
+    if (act === 'clear-history') {
+      if (!confirm('确定清空全部历史记录？此操作不可撤销。')) return;
+      state.records = [];
+      saveState();
+      toast('已清空历史');
+      return renderHistory();
+    }
+    if (act === 'set-mastered') {
+      const id = el.dataset.id;
+      const e = state.wrongEntries[id];
+      if (e) { e.mastered = el.dataset.ok === '1'; if (e.mastered) e.streak = Math.max(2, e.streak || 0); saveState(); }
+      return renderCollection('wrong');
+    }
+    if (act === 'remove-wrong-entry') {
+      state.wrong = state.wrong.filter(x => x !== el.dataset.id);
+      delete state.wrongEntries[el.dataset.id];
+      saveState();
+      toast('已移出错题本');
+      return renderCollection('wrong');
+    }
     if (act === 'col-kind') {
       colKind = el.dataset.kind;
       colFilter = 'all';
@@ -1802,16 +2075,23 @@
       colFilter = el.dataset.val;
       return renderCollection(el.dataset.kind);
     }
+    if (act === 'wrong-filter') {
+      wrongFilter = el.dataset.val;
+      return renderCollection('wrong');
+    }
     if (act === 'start-col' || act === 'open-col-item') {
       const kind = el.dataset.kind;
       const ids = kind === 'wrong' ? state.wrong : state.fav;
-      const items = ids.map(findQuestion).filter(Boolean);
-      const filtered = colFilter === 'all' ? items : items.filter(q => q.subject === colFilter);
-      if (!filtered.length) return;
+      let items = ids.map(findQuestion).filter(Boolean);
+      if (colFilter !== 'all') items = items.filter(q => q.subject === colFilter);
+      if (kind === 'wrong' && wrongFilter !== 'all') {
+        items = items.filter(q => wrongFilter === 'mastered' ? wrongEntry(q.id)?.mastered : !wrongEntry(q.id)?.mastered);
+      }
+      if (!items.length) return;
       startSession({
-        title: kind === 'wrong' ? '错题本' : '收藏夹',
+        title: kind === 'wrong' ? (wrongFilter === 'all' ? '错题本' : wrongFilter === 'mastered' ? '已掌握错题' : '未掌握错题') : '收藏夹',
         mode: 'practice',
-        questions: filtered,
+        questions: items,
         startIdx: act === 'open-col-item' ? Number(el.dataset.idx) : 0,
         fromWrong: kind === 'wrong',
         backHash: `#/${kind}`,
@@ -1820,12 +2100,11 @@
     }
     if (act === 'clear-wrong') {
       if (!confirm('确定清空错题本吗？')) return;
-      if (colFilter === 'all') {
-        state.wrong = [];
-      } else {
-        const drop = new Set(allQuestions().filter(q => q.subject === colFilter).map(q => q.id));
-        state.wrong = state.wrong.filter(id => !drop.has(id));
-      }
+      let drop;
+      if (colFilter === 'all') drop = new Set(state.wrong);
+      else drop = new Set(allQuestions().filter(q => q.subject === colFilter).map(q => q.id));
+      state.wrong = state.wrong.filter(id => !drop.has(id));
+      drop.forEach(id => delete state.wrongEntries[id]);
       saveState();
       return renderCollection('wrong');
     }
