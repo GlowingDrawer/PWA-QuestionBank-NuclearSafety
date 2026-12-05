@@ -59,8 +59,8 @@
 将 `dist\核安全题库.html` 通过微信、QQ、AirDrop 或数据线传到手机，用手机自带浏览器（Safari / Chrome / Edge）打开即可**永久离线刷题**，做题进度保存在本机浏览器中（可在设置页随时导出 JSON 备份）。
 
 ### 方式 B：离线 PWA 应用（桌面图标 + 全屏体验）
+- **在线访问（推荐）**：手机浏览器打开 https://glowingdrawer.github.io/PWA-QuestionBank-NuclearSafety/ ，加载完成后点击「添加到主屏幕」，之后完全断网也可像原生 App 一样全屏刷题。
 - **局域网预览**：运行 `.venv\Scripts\python.exe tools\serve.py`，手机连接同一 Wi-Fi 打开终端显示的 `http://<局域网IP>:8080/`。
-- **长期离线安装（推荐）**：将整个 `app/` 目录免费部署到 GitHub Pages / Cloudflare Pages（提供 HTTPS），手机浏览器访问一次后点击「添加到主屏幕」，之后完全断网也可像原生 App 一样使用。
 
 ## 4. 考试规则速查（2024 年版大纲）
 
