@@ -85,7 +85,9 @@ def main() -> None:
                                   "file": f"data/{subject}.json"})
         print(f"{name}: {len(questions)} items {counts} in {len(chapters)} chapters")
 
-    digest = hashlib.sha1(json.dumps(bank_all, ensure_ascii=False).encode("utf-8")).hexdigest()[:10]
+    # digest covers app code too, so SW cache bumps on any app change (not only bank changes)
+    app_sig = (APP / "app.js").read_bytes() + (APP / "styles.css").read_bytes() + (APP / "index.html").read_bytes()
+    digest = hashlib.sha1(json.dumps(bank_all, ensure_ascii=False).encode("utf-8") + app_sig).hexdigest()[:10]
     index["version"] = digest
     (DATA / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
 

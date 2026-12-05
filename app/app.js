@@ -69,6 +69,7 @@
   // ---------- bank loading ----------
   let bankIndex = null;
   const banks = {};
+  const inflight = {};
   let allLoaded = false;
 
   async function loadIndex() {
@@ -87,13 +88,18 @@
 
   async function loadSubject(id) {
     if (banks[id]) return banks[id];
-    await loadIndex();
-    const meta = bankIndex.subjects.find(s => s.id === id);
-    if (!meta) throw new Error('未知科目: ' + id);
-    const res = await fetch(meta.file, { cache: 'no-cache' });
-    if (!res.ok) throw new Error('无法加载科目题库');
-    banks[id] = await res.json();
-    return banks[id];
+    if (!inflight[id]) {
+      inflight[id] = (async () => {
+        await loadIndex();
+        const meta = bankIndex.subjects.find(s => s.id === id);
+        if (!meta) throw new Error('未知科目: ' + id);
+        const res = await fetch(meta.file, { cache: 'no-cache' });
+        if (!res.ok) throw new Error('无法加载科目题库');
+        banks[id] = await res.json();
+        return banks[id];
+      })().finally(() => { delete inflight[id]; });
+    }
+    return inflight[id];
   }
 
   async function loadAllSubjects() {
@@ -201,6 +207,85 @@
   let examInterval = null;
   let lastResult = null;
 
+  // ---------- session persistence (refresh / process restart resume) ----------
+  const SESSION_KEY = 'nuclear_qbank_session_v1';
+  let pendingRestore = null;
+  let sessionSaveTimer = null;
+
+  function subjectOf(qid) {
+    for (const s of (bankIndex?.subjects || [])) {
+      if (banks[s.id]?.questions.some(q => q.id === qid)) return s.id;
+    }
+    return '';
+  }
+
+  function saveSessionSoon() {
+    clearTimeout(sessionSaveTimer);
+    sessionSaveTimer = setTimeout(flushSession, 250);
+  }
+
+  function flushSession() {
+    clearTimeout(sessionSaveTimer);
+    try {
+      if (!session || session.mode === 'review') { localStorage.removeItem(SESSION_KEY); return; }
+      localStorage.setItem(SESSION_KEY, JSON.stringify({
+        v: 1,
+        title: session.title, mode: session.mode, subject: session.subject,
+        subjectName: session.subjectName, fromWrong: session.fromWrong,
+        qrefs: session.questions.map(q => [q.subject || subjectOf(q.id) || session.subject, q.id]),
+        idx: session.idx, answers: session.answers, submitted: session.submitted,
+        caseRevealed: session.caseRevealed, caseChecks: session.caseChecks,
+        scenarioCollapsed: session.scenarioCollapsed,
+        startedAt: session.startedAt, durationSec: session.durationSec, endAt: session.endAt,
+        finished: session.finished, backHash: session.backHash,
+      }));
+    } catch { /* 存储不足时忽略：内存会话仍可用 */ }
+  }
+
+  function readSavedSession() {
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (!raw) return null;
+      const s = JSON.parse(raw);
+      return (s && s.v === 1 && Array.isArray(s.qrefs) && s.qrefs.length) ? s : null;
+    } catch { return null; }
+  }
+
+  function clearSavedSession() {
+    pendingRestore = null;
+    try { localStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
+  }
+
+  async function restoreSession(snap) {
+    const subjects = [...new Set(snap.qrefs.map(r => r[0]).filter(Boolean))];
+    await Promise.all(subjects.map(id => loadSubject(id).catch(() => null)));
+    const questions = [];
+    for (const [sid, qid] of snap.qrefs) {
+      const q = banks[sid]?.questions.find(x => x.id === qid);
+      if (q) questions.push({ ...q, subject: sid });
+    }
+    if (!questions.length) { clearSavedSession(); return null; }
+    session = {
+      title: snap.title || '继续练习', mode: snap.mode || 'practice',
+      subject: snap.subject || '', subjectName: snap.subjectName || '',
+      fromWrong: !!snap.fromWrong, questions,
+      idx: Math.min(Math.max(0, snap.idx | 0), questions.length - 1),
+      answers: snap.answers || {}, submitted: snap.submitted || {},
+      caseRevealed: snap.caseRevealed || {}, caseChecks: snap.caseChecks || {},
+      scenarioCollapsed: snap.scenarioCollapsed || {},
+      startedAt: snap.startedAt || Date.now(), durationSec: snap.durationSec || 0,
+      endAt: snap.endAt || 0, finished: !!snap.finished,
+      backHash: snap.backHash || '#/',
+    };
+    pendingRestore = null;
+    return session;
+  }
+
+  function hasUnfinishedExam() {
+    return !!(session && session.mode === 'exam' && !session.finished) ||
+      !!(pendingRestore && pendingRestore.mode === 'exam' && !pendingRestore.finished);
+  }
+
   function stopTimer() {
     if (examInterval) {
       clearInterval(examInterval);
@@ -208,6 +293,24 @@
     }
     timerEl.hidden = true;
     timerEl.classList.remove('urgent');
+  }
+
+  // 幂等：回到答题页时按 endAt 恢复倒计时（修复离开再返回停摆）
+  function startExamTimer() {
+    if (examInterval || !session || session.mode !== 'exam' || session.finished || !session.durationSec) return;
+    const tick = () => {
+      if (!session || session.mode !== 'exam' || session.finished) return stopTimer();
+      const left = Math.ceil((session.endAt - Date.now()) / 1000);
+      timerEl.hidden = false;
+      timerEl.textContent = fmtTime(left);
+      timerEl.classList.toggle('urgent', left <= 600);
+      if (left <= 0) {
+        toast('考试时间到，系统自动交卷');
+        finishExam();
+      }
+    };
+    tick();
+    examInterval = setInterval(tick, 1000);
   }
 
   function startSession(opts) {
@@ -218,7 +321,7 @@
       subject: opts.subject || '',
       subjectName: opts.subjectName || '',
       fromWrong: !!opts.fromWrong,
-      questions: opts.questions,
+      questions: opts.questions.map(q => q.subject ? q : { ...q, subject: subjectOf(q.id) || opts.subject || '' }),
       idx: opts.startIdx || 0,
       answers: opts.answers || {},     // { [qid]: string | { [subIdx]: string } }
       submitted: opts.submitted || {}, // { [qid]: boolean }
@@ -231,21 +334,9 @@
       finished: opts.mode === 'review',
       backHash: opts.backHash || (opts.subject ? `#/subject/${opts.subject}` : '#/'),
     };
-    if (session.mode === 'exam' && session.durationSec) {
-      const tick = () => {
-        if (!session || session.mode !== 'exam' || session.finished) return stopTimer();
-        const left = Math.ceil((session.endAt - Date.now()) / 1000);
-        timerEl.hidden = false;
-        timerEl.textContent = fmtTime(left);
-        timerEl.classList.toggle('urgent', left <= 600);
-        if (left <= 0) {
-          toast('考试时间到，系统自动交卷');
-          finishExam();
-        }
-      };
-      tick();
-      examInterval = setInterval(tick, 1000);
-    }
+    pendingRestore = null;
+    if (session.mode === 'exam' && session.durationSec) startExamTimer();
+    saveSessionSoon();
     navigate('#/quiz');
   }
 
@@ -277,6 +368,7 @@
     if (!session || session.finished) return;
     stopTimer();
     session.finished = true;
+    clearSavedSession();
     const elapsed = Math.round((Date.now() - session.startedAt) / 1000);
     let score = 0;
     let maxScore = 0;
@@ -359,25 +451,38 @@
     try {
       await loadIndex();
       if (hash === '#/' || hash === '') {
-        await loadAllSubjects();
         renderHome();
       } else if (hash.startsWith('#/subject/')) {
         const id = hash.slice('#/subject/'.length);
         const bank = await loadSubject(id);
         renderSubject(bank);
       } else if (hash === '#/quiz') {
-        if (!session) return navigate('#/');
+        if (!session) {
+          const saved = pendingRestore || readSavedSession();
+          if (saved && !saved.finished) {
+            renderLoading('恢复做题进度…');
+            await restoreSession(saved);
+          }
+          if (!session) return navigate('#/');
+          if (session.mode === 'exam' && !session.finished && session.endAt && Date.now() >= session.endAt) {
+            toast('离开期间考试时间已到，系统自动交卷');
+            return finishExam();
+          }
+        }
         renderQuiz();
       } else if (hash === '#/result') {
         if (!lastResult) return navigate('#/');
         renderResult();
       } else if (hash === '#/wrong') {
+        renderLoading('错题本');
         await loadAllSubjects();
         renderCollection('wrong');
       } else if (hash === '#/fav') {
+        renderLoading('收藏夹');
         await loadAllSubjects();
         renderCollection('fav');
       } else if (hash === '#/search') {
+        renderLoading('全库搜索');
         await loadAllSubjects();
         renderSearch();
       } else if (hash === '#/settings') {
@@ -391,6 +496,39 @@
   }
 
   // ---------- views ----------
+  function renderLoading(title) {
+    setHeader(title || '加载中', true, '#/');
+    appEl.innerHTML = `
+      <div class="card">
+        <span class="skel" style="width:40%;height:16px"></span>
+        <div style="margin-top:12px"><span class="skel" style="width:100%;height:12px"></span></div>
+        <div style="margin-top:8px"><span class="skel" style="width:92%;height:12px"></span></div>
+        <div style="margin-top:8px"><span class="skel" style="width:70%;height:12px"></span></div>
+      </div>
+      <div class="card"><span class="skel" style="width:100%;height:44px"></span></div>
+      <div class="card"><span class="skel" style="width:100%;height:44px"></span></div>`;
+  }
+
+  function resumeCardHtml() {
+    const live = session && !session.finished ? session : null;
+    const rs = pendingRestore || live;
+    if (!rs) return '';
+    const isExam = rs.mode === 'exam';
+    const total = rs.qrefs ? rs.qrefs.length : rs.questions.length;
+    const answered = Object.keys(rs.answers || {}).length;
+    const endAt = rs.endAt || 0;
+    const left = isExam && endAt ? Math.max(0, Math.ceil((endAt - Date.now()) / 1000)) : 0;
+    return `
+      <div class="card resume">
+        <h3>${isExam ? '继续未完成的模拟考' : '继续上次练习'}</h3>
+        <div class="muted">${esc(rs.title || '')} · 已答 ${answered}/${total}${left ? ` · 剩余 ${fmtTime(left)}` : ''}</div>
+        <div class="grid2" style="margin-top:10px">
+          <button class="btn primary" data-act="resume-session">继续</button>
+          <button class="btn" data-act="discard-session">放弃进度</button>
+        </div>
+      </div>`;
+  }
+
   function renderHome() {
     setHeader('注册核安全工程师题库', false);
     const totalAll = bankIndex.subjects.reduce((a, s) => a + s.count, 0);
@@ -400,16 +538,27 @@
       ['all', '全部'],
     ];
 
+    // 首屏只用 index 元数据立即渲染；各科统计随按需加载进度就地补齐（骨架屏占位）
     const subjectCards = bankIndex.subjects.map(s => {
       const b = banks[s.id];
-      const qs = b ? b.questions.filter(matchesTrack) : [];
-      const done = qs.filter(q => state.history[q.id]).length;
-      const right = qs.filter(q => state.history[q.id]?.ok).length;
-      const pct = qs.length ? Math.round((done / qs.length) * 100) : 0;
+      const qs = b ? b.questions.filter(matchesTrack) : null;
+      const done = qs ? qs.filter(q => state.history[q.id]).length : 0;
+      const right = qs ? qs.filter(q => state.history[q.id]?.ok).length : 0;
+      const pct = qs && qs.length ? Math.round((done / qs.length) * 100) : 0;
       const acc = done ? Math.round((right / done) * 100) : 0;
       const types = s.id === 'case'
-        ? `${qs.length} 个案例`
-        : `${qs.filter(q => q.type === 'single').length} 单选 · ${qs.filter(q => q.type === 'multi').length} 多选`;
+        ? `${s.count} 个案例`
+        : (qs
+          ? `${qs.filter(q => q.type === 'single').length} 单选 · ${qs.filter(q => q.type === 'multi').length} 多选`
+          : `${s.types?.single || 0} 单选 · ${s.types?.multi || 0} 多选`);
+      const statsHtml = qs
+        ? `<span>已练 <b>${done}</b> / ${qs.length}</span>
+           <span>正确率 <b>${done ? acc + '%' : '-'}</b></span>`
+        : `<span class="skel" style="width:110px;height:12px"></span>
+           <span class="skel" style="width:80px;height:12px"></span>`;
+      const barHtml = qs
+        ? `<div class="bar"><i style="width:${pct}%"></i></div>`
+        : `<div class="skel" style="display:block;height:6px;margin-top:8px;border-radius:99px"></div>`;
       return `
         <div class="card subject" data-act="go" data-to="#/subject/${s.id}">
           <div class="row">
@@ -419,11 +568,8 @@
             </div>
             <span class="chev">›</span>
           </div>
-          <div class="stats">
-            <span>已练 <b>${done}</b> / ${qs.length}</span>
-            <span>正确率 <b>${done ? acc + '%' : '-'}</b></span>
-          </div>
-          <div class="bar"><i style="width:${pct}%"></i></div>
+          <div class="stats">${statsHtml}</div>
+          ${barHtml}
         </div>`;
     }).join('');
 
@@ -447,6 +593,7 @@
       </div>` : '';
 
     appEl.innerHTML = `
+      ${resumeCardHtml()}
       <div class="card">
         <div class="row" style="margin-bottom:8px">
           <div class="grow"><h3>报考专业组（2024 年版大纲）</h3></div>
@@ -467,6 +614,14 @@
       ${recentHtml}
       ${noticeHtml}
     `;
+
+    // 按需加载各科：到达后就地刷新首页统计（仅当仍停留在首页）
+    bankIndex.subjects.forEach(s => {
+      if (banks[s.id] || inflight[s.id]) return;
+      loadSubject(s.id).then(() => {
+        if ((location.hash || '#/') === '#/') renderHome();
+      }).catch(() => { /* 单科失败不影响其余科目 */ });
+    });
   }
 
   function renderSubject(bank) {
@@ -584,6 +739,8 @@
     const q = session.questions[session.idx];
     const total = session.questions.length;
     setHeader(session.title, true, session.backHash);
+    if (session.mode === 'exam' && !session.finished) startExamTimer();
+    if (session.mode !== 'review') saveSessionSoon();
 
     const isFav = state.fav.includes(q.id);
     const isWrong = state.wrong.includes(q.id);
@@ -864,9 +1021,38 @@
   }
 
   // ---------- modal ----------
+  let confirmCb = null;
   function closeModal() {
+    confirmCb = null;
     modalEl.hidden = true;
     modalEl.innerHTML = '';
+  }
+
+  function openConfirm(opts) {
+    confirmCb = opts.onOk || null;
+    modalEl.innerHTML = `
+      <div class="sheet">
+        <h3>${esc(opts.title)}</h3>
+        <p class="muted">${esc(opts.body)}</p>
+        <div class="grid2" style="margin-top:12px">
+          <button class="btn" data-act="close-modal">${esc(opts.cancel || '取消')}</button>
+          <button class="btn primary" data-act="confirm-ok">${esc(opts.ok || '确定')}</button>
+        </div>
+      </div>`;
+    modalEl.hidden = false;
+  }
+
+  // 考试进行中离开答题页：确认 + 进度落地（修复误退丢场）
+  function guardLeaveQuiz(target) {
+    if (!session || session.mode !== 'exam' || session.finished) return false;
+    if (!(location.hash || '').startsWith('#/quiz')) return false;
+    openConfirm({
+      title: '退出模拟考？',
+      body: '进度已自动保存，剩余时间继续计算，可稍后从首页继续本场考试。',
+      ok: '退出并保存', cancel: '继续答题',
+      onOk: () => { flushSession(); navigate(target); },
+    });
+    return true;
   }
 
   function openSheet() {
@@ -947,6 +1133,7 @@
     if (e.target === modalEl) return closeModal();
     if (e.target === backBtn) {
       const to = backBtn.dataset.to;
+      if (guardLeaveQuiz(to || '#/')) return;
       if (to) navigate(to);
       else history.back();
       return;
@@ -955,8 +1142,36 @@
     if (!el) return;
     const act = el.dataset.act;
 
-    if (act === 'go') return navigate(el.dataset.to);
+    if (act === 'go') {
+      if (guardLeaveQuiz(el.dataset.to)) return;
+      return navigate(el.dataset.to);
+    }
     if (act === 'close-modal') return closeModal();
+    if (act === 'confirm-ok') {
+      const cb = confirmCb;
+      closeModal();
+      if (cb) cb();
+      return;
+    }
+    if (act === 'resume-session') {
+      if (session && !session.finished) { flushSession(); return navigate('#/quiz'); }
+      const snap = pendingRestore || readSavedSession();
+      if (!snap) return renderHome();
+      renderLoading('恢复做题进度…');
+      const restored = await restoreSession(snap);
+      if (!restored) return renderHome();
+      if (session.mode === 'exam' && session.endAt && Date.now() >= session.endAt) {
+        toast('离开期间考试时间已到，系统自动交卷');
+        return finishExam();
+      }
+      return navigate('#/quiz');
+    }
+    if (act === 'discard-session') {
+      session = null;
+      stopTimer();
+      clearSavedSession();
+      return renderHome();
+    }
 
     if (act === 'set-track') {
       state.track = el.dataset.track;
@@ -965,6 +1180,15 @@
     }
 
     if (act === 'start-seq' || act === 'start-rand' || act === 'start-exam' || act === 'start-sub-wrong' || act === 'start-sub-fav' || act === 'start-chapter') {
+      if (hasUnfinishedExam()) {
+        openConfirm({
+          title: '放弃未完成的模拟考？',
+          body: '开始新练习将覆盖已保存的模拟考进度，此操作不可恢复。',
+          ok: '放弃并开始', cancel: '取消',
+          onOk: () => { session = null; stopTimer(); clearSavedSession(); el.click(); },
+        });
+        return;
+      }
       const subj = el.dataset.subject;
       const bank = await loadSubject(subj);
       let qs = bank.questions.filter(matchesTrack);
@@ -1236,6 +1460,7 @@
       saveState();
     } else if (el.dataset.act === 'kp-check' && session) {
       session.caseChecks[el.dataset.key] = el.checked;
+      saveSessionSoon();
     }
   });
 
@@ -1257,6 +1482,13 @@
 
   // ---------- boot ----------
   applyPrefs();
+  pendingRestore = readSavedSession();
+  if (pendingRestore && pendingRestore.finished) pendingRestore = null;
+  // 刷新/切后台/关页前把会话同步落地，保证续考不丢答案
+  window.addEventListener('pagehide', flushSession);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushSession();
+  });
   if (!window.__SINGLE_FILE__ && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }

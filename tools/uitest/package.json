@@ -1,0 +1,9 @@
+{
+  "name": "qbank-uitest",
+  "private": true,
+  "type": "module",
+  "description": "jsdom regression tests for the HTML quiz app (P0 fixes)",
+  "dependencies": {
+    "jsdom": "^31.0.1"
+  }
+}

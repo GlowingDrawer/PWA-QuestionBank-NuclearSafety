@@ -7,6 +7,9 @@ corpus/
 __pycache__/
 *.py[cod]
 
+# Node test dependencies (jsdom for tools/uitest)
+node_modules/
+
 # Temporary prompt dumps
 questions/prompts/
 *.tmp

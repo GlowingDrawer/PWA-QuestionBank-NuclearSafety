@@ -153,3 +153,13 @@ input[type=search], input[type=number] { width: 100%; min-height: 44px; border-r
 .setting { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .setting:last-child { border-bottom: 0; }
 mark { background: #ffe58a; color: inherit; border-radius: 3px; }
+
+/* skeleton & resume & sheet motion */
+.skel { display: inline-block; vertical-align: middle; border-radius: 6px;
+  background: linear-gradient(90deg, var(--line) 25%, var(--bg) 37%, var(--line) 63%);
+  background-size: 400% 100%; animation: skel 1.2s ease infinite; }
+@keyframes skel { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+.card.resume { border-left: 4px solid var(--brand-2); }
+#modal .sheet { animation: sheet-in .18s ease-out; }
+@keyframes sheet-in { from { transform: translateY(14px); opacity: .4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .skel, #modal .sheet { animation: none; } }
