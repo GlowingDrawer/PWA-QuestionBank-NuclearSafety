@@ -1051,9 +1051,7 @@
       </div>
 
       <div class="card muted">
-        <div>应用版本：v${APP_VERSION}</div>
-        <div>本版要点：底部标签导航（题库/错题·收藏/搜索/设置）、模拟考续考与退出确认、计时恢复、首屏骨架屏</div>
-        <div>题库版本：${esc(bankIndex?.version || '-')}</div>
+        <div>应用版本：v${APP_VERSION} · 题库版本：${esc(bankIndex?.version || '-')}</div>
         <div>构建时间：${esc(bankIndex?.built_at || '-')}</div>
         <div>运行模式：${window.__SINGLE_FILE__ ? '离线单文件版' : 'PWA 离线应用'}</div>
       </div>

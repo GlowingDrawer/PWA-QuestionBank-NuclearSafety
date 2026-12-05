@@ -191,6 +191,8 @@ let examSeed = null;
   ok('T11 settings app version', txt.includes('应用版本：v1.2.0'));
   ok('T11 settings bank version', txt.includes('题库版本：'));
   ok('T11 settings run mode', txt.includes('离线单文件版'));
+  ok('T11 no release notes line', !txt.includes('本版要点'));
+  ok('T11 versions on one line', /应用版本：v1\.2\.0 · 题库版本：/.test(txt));
   d.window.close();
 }
 
