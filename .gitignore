@@ -1,0 +1,14 @@
+# Large copyrighted textbook PDFs & extracted OCR dumps (keep local only)
+TextBooks/
+corpus/
+
+# Python virtual environment & caches
+.venv/
+__pycache__/
+*.py[cod]
+
+# Temporary prompt dumps
+questions/prompts/
+*.tmp
+.DS_Store
+Thumbs.db

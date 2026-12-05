@@ -1,0 +1,105 @@
+{
+ "chunk_id": "general-033",
+ "engine": "qwen",
+ "model": "qwen4-max",
+ "generated_at": "2026-12-05T23:45:11",
+ "validation_errors": [],
+ "data": {
+  "questions": [
+   {
+    "type": "single",
+    "stem": "关于美国 ASME 规范的修订周期和总卷数，下列说法正确的是（）。",
+    "options": [
+     {
+      "key": "A",
+      "text": "每两年修订一次，共 10 卷"
+     },
+     {
+      "key": "B",
+      "text": "每三年修订一次，共 12 卷"
+     },
+     {
+      "key": "C",
+      "text": "每三年修订一次，共 10 卷"
+     },
+     {
+      "key": "D",
+      "text": "每五年修订一次，共 12 卷"
+     }
+    ],
+    "answer": [
+     "B"
+    ],
+    "explanation": "教材明确 ASME 规范由美国机械工程师协会制定，每三年修订一次，共 12 卷。A、D 改动了修订周期，C 改动了卷数，均与原文不符。",
+    "source_quote": "ASME 规范是由美国机械工程师协会制定的，每三年修订一次，共 12 卷，其中与核电相关的有以下各卷。",
+    "knowledge_point": "ASME规范概况",
+    "difficulty": 1
+   },
+   {
+    "type": "single",
+    "stem": "关于我国核电厂所执行的核电规范标准，下列说法正确的是（）。",
+    "options": [
+     {
+      "key": "A",
+      "text": "秦山核电厂（CNP300）执行法国 RCC 规范"
+     },
+     {
+      "key": "B",
+      "text": "大亚湾核电厂（M310）执行美国 ASME 规范"
+     },
+     {
+      "key": "C",
+      "text": "海阳核电厂（AP1000）执行俄罗斯 ПНАЭ Г 标准"
+     },
+     {
+      "key": "D",
+      "text": "田湾核电厂（VVER 堆型）执行俄罗斯 ПНАЭ Г 标准"
+     }
+    ],
+    "answer": [
+     "D"
+    ],
+    "explanation": "教材指出田湾核电厂（VVER 堆型）执行俄罗斯标准，故 D 正确；秦山（CNP300）、海阳（AP1000）执行美国 ASME 规范，大亚湾（M310）执行法国 RCC 规范，A、B、C 均把标准体系与堆型对错了。",
+    "source_quote": "秦山核电厂（CNP300）、海阳核电厂（AP1000）等执行的是美国的 ASME 规范；大亚湾核电厂（M310）等执行的是法国的 RCC 规范，田湾核电厂（VVER 堆型）执行俄罗斯的 ПНАЭ Г 标准。",
+    "knowledge_point": "国内核电标准体系",
+    "difficulty": 2
+   },
+   {
+    "type": "multi",
+    "stem": "关于法国 RCC 规范体系，下列说法正确的有（）。",
+    "options": [
+     {
+      "key": "A",
+      "text": "RCC 规范由法国核岛设备设计建造规则协会（AFCEN）编制"
+     },
+     {
+      "key": "B",
+      "text": "AFCEN 由法国电力公司、法玛通原子能公司和诺瓦通原子能公司组建成立"
+     },
+     {
+      "key": "C",
+      "text": "RCC 规范主要适用于沸水堆核岛机械设备"
+     },
+     {
+      "key": "D",
+      "text": "RCC-M 中机械设备设计方面的规定基于美国 ASME 规范第 III 卷的有关分卷"
+     },
+     {
+      "key": "E",
+      "text": "RCC-M 规范第 III 卷 MC 册的内容为检验方法"
+     }
+    ],
+    "answer": [
+     "A",
+     "B",
+     "D",
+     "E"
+    ],
+    "explanation": "A、B 符合 AFCEN 的编制主体与组建单位；D 符合 RCC 设计规定基于 ASME 第 III 卷 NB、NC、ND、NF、NG 分卷；E 符合 RCC-M 第 III 卷 MC 册为检验方法。C 错在堆型，RCC 规范主要适用于压水堆核岛机械设备，而非沸水堆。",
+    "source_quote": "RCC 规范由法国核岛设备设计建造规则协会（AFCEN）编制，该协会是由法国电力公司、法玛通原子能公司和诺瓦通原子能公司于 1980 年 10 月 19 日组建成立的。RCC 规范主要适用于压水堆核岛机械设备。",
+    "knowledge_point": "法国RCC规范体系",
+    "difficulty": 2
+   }
+  ]
+ }
+}

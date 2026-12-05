@@ -1,0 +1,1264 @@
+(() => {
+  'use strict';
+
+  const STORE_KEY = 'nuclear_qbank_v1';
+  const LETTERS = ['A', 'B', 'C', 'D', 'E'];
+  const TRACK_LABELS = { common: '必考', engineering: '核工程', technology: '核技术' };
+  const TYPE_LABELS = { single: '单选题', multi: '多选题', case: '案例分析', short: '问答题' };
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  const appEl = $('#app');
+  const titleEl = $('#title');
+  const backBtn = $('#backBtn');
+  const timerEl = $('#timer');
+  const modalEl = $('#modal');
+  const toastEl = $('#toast');
+
+  // ---------- state ----------
+  const defaultState = () => ({
+    track: 'engineering',
+    history: {},
+    wrong: [],
+    fav: [],
+    notes: {},
+    exams: [],
+    prefs: {
+      fontSize: 16,
+      autoNext: false,
+      showSource: true,
+      removeWrongOnRight: true,
+    },
+  });
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return defaultState();
+      const parsed = JSON.parse(raw);
+      const base = defaultState();
+      return {
+        ...base,
+        ...parsed,
+        prefs: { ...base.prefs, ...(parsed.prefs || {}) },
+        history: parsed.history || {},
+        wrong: Array.isArray(parsed.wrong) ? parsed.wrong : [],
+        fav: Array.isArray(parsed.fav) ? parsed.fav : [],
+        notes: parsed.notes || {},
+        exams: Array.isArray(parsed.exams) ? parsed.exams : [],
+      };
+    } catch {
+      return defaultState();
+    }
+  }
+
+  let state = loadState();
+  function saveState() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    } catch {
+      toast('本地存储空间不足，进度未能保存');
+    }
+  }
+
+  function applyPrefs() {
+    document.documentElement.style.fontSize = (state.prefs.fontSize || 16) + 'px';
+  }
+
+  // ---------- bank loading ----------
+  let bankIndex = null;
+  const banks = {};
+  let allLoaded = false;
+
+  async function loadIndex() {
+    if (bankIndex) return bankIndex;
+    if (window.__BANK__) {
+      bankIndex = window.__BANK__.index;
+      Object.assign(banks, window.__BANK__.banks);
+      allLoaded = true;
+      return bankIndex;
+    }
+    const res = await fetch('data/index.json', { cache: 'no-cache' });
+    if (!res.ok) throw new Error('无法加载题库索引');
+    bankIndex = await res.json();
+    return bankIndex;
+  }
+
+  async function loadSubject(id) {
+    if (banks[id]) return banks[id];
+    await loadIndex();
+    const meta = bankIndex.subjects.find(s => s.id === id);
+    if (!meta) throw new Error('未知科目: ' + id);
+    const res = await fetch(meta.file, { cache: 'no-cache' });
+    if (!res.ok) throw new Error('无法加载科目题库');
+    banks[id] = await res.json();
+    return banks[id];
+  }
+
+  async function loadAllSubjects() {
+    await loadIndex();
+    if (allLoaded) return;
+    await Promise.all(bankIndex.subjects.map(s => loadSubject(s.id)));
+    allLoaded = true;
+  }
+
+  function allQuestions() {
+    const out = [];
+    for (const s of (bankIndex?.subjects || [])) {
+      const b = banks[s.id];
+      if (!b) continue;
+      for (const q of b.questions) out.push({ ...q, subject: s.id, subjectName: s.name });
+    }
+    return out;
+  }
+
+  function findQuestion(qid) {
+    for (const s of (bankIndex?.subjects || [])) {
+      const b = banks[s.id];
+      if (!b) continue;
+      const q = b.questions.find(x => x.id === qid);
+      if (q) return { ...q, subject: s.id, subjectName: s.name };
+    }
+    return null;
+  }
+
+  function matchesTrack(item) {
+    if (state.track === 'all') return true;
+    const t = item.track || 'common';
+    return t === 'common' || t === state.track;
+  }
+
+  // ---------- utils ----------
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[c]));
+  }
+
+  let toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2200);
+  }
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function fmtTime(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    const pad = n => String(n).padStart(2, '0');
+    return h > 0 ? `${h}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
+  }
+
+  function fmtDate(ts) {
+    const d = new Date(ts);
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getMonth() + 1}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function recordResult(qid, ok, lastAns, fromWrongBook = false) {
+    const prev = state.history[qid] || { ok: false, count: 0, wrong: 0 };
+    state.history[qid] = {
+      ok,
+      count: prev.count + 1,
+      wrong: prev.wrong + (ok ? 0 : 1),
+      lastAns,
+      ts: Date.now(),
+    };
+    if (!ok) {
+      if (!state.wrong.includes(qid)) state.wrong.unshift(qid);
+    } else if (fromWrongBook && state.prefs.removeWrongOnRight) {
+      state.wrong = state.wrong.filter(id => id !== qid);
+    }
+    saveState();
+  }
+
+  function toggleFav(qid) {
+    if (state.fav.includes(qid)) {
+      state.fav = state.fav.filter(id => id !== qid);
+      toast('已取消收藏');
+    } else {
+      state.fav.unshift(qid);
+      toast('已加入收藏夹');
+    }
+    saveState();
+  }
+
+  // ---------- active quiz session ----------
+  let session = null;
+  let examInterval = null;
+  let lastResult = null;
+
+  function stopTimer() {
+    if (examInterval) {
+      clearInterval(examInterval);
+      examInterval = null;
+    }
+    timerEl.hidden = true;
+    timerEl.classList.remove('urgent');
+  }
+
+  function startSession(opts) {
+    stopTimer();
+    session = {
+      title: opts.title,
+      mode: opts.mode || 'practice', // practice | exam | review
+      subject: opts.subject || '',
+      subjectName: opts.subjectName || '',
+      fromWrong: !!opts.fromWrong,
+      questions: opts.questions,
+      idx: opts.startIdx || 0,
+      answers: opts.answers || {},     // { [qid]: string | { [subIdx]: string } }
+      submitted: opts.submitted || {}, // { [qid]: boolean }
+      caseRevealed: {},                // { [qid_subIdx]: boolean }
+      caseChecks: {},                  // { [qid_subIdx_kpIdx]: boolean }
+      scenarioCollapsed: {},
+      startedAt: Date.now(),
+      durationSec: opts.durationSec || 0,
+      endAt: opts.durationSec ? Date.now() + opts.durationSec * 1000 : 0,
+      finished: opts.mode === 'review',
+      backHash: opts.backHash || (opts.subject ? `#/subject/${opts.subject}` : '#/'),
+    };
+    if (session.mode === 'exam' && session.durationSec) {
+      const tick = () => {
+        if (!session || session.mode !== 'exam' || session.finished) return stopTimer();
+        const left = Math.ceil((session.endAt - Date.now()) / 1000);
+        timerEl.hidden = false;
+        timerEl.textContent = fmtTime(left);
+        timerEl.classList.toggle('urgent', left <= 600);
+        if (left <= 0) {
+          toast('考试时间到，系统自动交卷');
+          finishExam();
+        }
+      };
+      tick();
+      examInterval = setInterval(tick, 1000);
+    }
+    navigate('#/quiz');
+  }
+
+  function isCorrect(q, ans) {
+    if (!ans) return false;
+    return String(ans).split('').sort().join('') === String(q.answer).split('').sort().join('');
+  }
+
+  function gradeCaseQuestion(q, ansMap, checksMap) {
+    let totalSubs = q.subs.length;
+    let rightSubs = 0;
+    q.subs.forEach((sub, si) => {
+      if (sub.type === 'short') {
+        const kps = sub.key_points || [];
+        if (kps.length) {
+          const hit = kps.filter((_, ki) => checksMap[`${q.id}_${si}_${ki}`]).length;
+          if (hit >= Math.ceil(kps.length * 0.6)) rightSubs++;
+        } else if (checksMap[`${q.id}_${si}_self`]) {
+          rightSubs++;
+        }
+      } else {
+        if (isCorrect(sub, (ansMap || {})[si])) rightSubs++;
+      }
+    });
+    return { rightSubs, totalSubs, ok: rightSubs >= Math.ceil(totalSubs * 0.6) };
+  }
+
+  function finishExam() {
+    if (!session || session.finished) return;
+    stopTimer();
+    session.finished = true;
+    const elapsed = Math.round((Date.now() - session.startedAt) / 1000);
+    let score = 0;
+    let maxScore = 0;
+    let singleOk = 0, singleTot = 0, multiOk = 0, multiTot = 0, caseOk = 0, caseTot = 0;
+
+    session.questions.forEach(q => {
+      session.submitted[q.id] = true;
+      if (q.type === 'single') {
+        singleTot++;
+        maxScore += 1;
+        const ok = isCorrect(q, session.answers[q.id]);
+        if (ok) { score += 1; singleOk++; }
+        recordResult(q.id, ok, session.answers[q.id] || '');
+      } else if (q.type === 'multi') {
+        multiTot++;
+        maxScore += 2;
+        const ok = isCorrect(q, session.answers[q.id]);
+        if (ok) { score += 2; multiOk++; }
+        recordResult(q.id, ok, session.answers[q.id] || '');
+      } else if (q.type === 'case') {
+        caseTot++;
+        const ptsPerCase = 25;
+        maxScore += ptsPerCase;
+        const res = gradeCaseQuestion(q, session.answers[q.id], session.caseChecks);
+        const got = res.totalSubs ? Math.round((res.rightSubs / res.totalSubs) * ptsPerCase) : 0;
+        score += got;
+        if (res.ok) caseOk++;
+        recordResult(q.id, res.ok, `${res.rightSubs}/${res.totalSubs}`);
+      }
+    });
+
+    const passScore = Math.ceil(maxScore * 0.6);
+    const pass = score >= passScore;
+    lastResult = {
+      id: 'ex_' + Date.now(),
+      subject: session.subject,
+      subjectName: session.subjectName || session.title,
+      track: state.track,
+      ts: Date.now(),
+      score,
+      total: maxScore,
+      passScore,
+      pass,
+      durationSec: elapsed,
+      singleOk, singleTot, multiOk, multiTot, caseOk, caseTot,
+      session,
+    };
+    state.exams.unshift({
+      id: lastResult.id,
+      subject: lastResult.subject,
+      subjectName: lastResult.subjectName,
+      track: lastResult.track,
+      ts: lastResult.ts,
+      score,
+      total: maxScore,
+      pass,
+      durationSec: elapsed,
+    });
+    state.exams = state.exams.slice(0, 20);
+    saveState();
+    navigate('#/result');
+  }
+
+  // ---------- router ----------
+  function navigate(hash) {
+    if (location.hash === hash) render();
+    else location.hash = hash;
+  }
+
+  function setHeader(title, showBack, backTarget = null) {
+    titleEl.textContent = title;
+    backBtn.hidden = !showBack;
+    backBtn.dataset.to = backTarget || '';
+  }
+
+  async function render() {
+    closeModal();
+    const hash = location.hash || '#/';
+    if (!hash.startsWith('#/quiz')) stopTimer();
+    try {
+      await loadIndex();
+      if (hash === '#/' || hash === '') {
+        await loadAllSubjects();
+        renderHome();
+      } else if (hash.startsWith('#/subject/')) {
+        const id = hash.slice('#/subject/'.length);
+        const bank = await loadSubject(id);
+        renderSubject(bank);
+      } else if (hash === '#/quiz') {
+        if (!session) return navigate('#/');
+        renderQuiz();
+      } else if (hash === '#/result') {
+        if (!lastResult) return navigate('#/');
+        renderResult();
+      } else if (hash === '#/wrong') {
+        await loadAllSubjects();
+        renderCollection('wrong');
+      } else if (hash === '#/fav') {
+        await loadAllSubjects();
+        renderCollection('fav');
+      } else if (hash === '#/search') {
+        await loadAllSubjects();
+        renderSearch();
+      } else if (hash === '#/settings') {
+        renderSettings();
+      } else {
+        navigate('#/');
+      }
+    } catch (e) {
+      appEl.innerHTML = `<div class="card"><h2>加载失败</h2><p class="muted">${esc(e.message)}</p><button class="btn primary" data-act="go" data-to="#/">返回首页</button></div>`;
+    }
+  }
+
+  // ---------- views ----------
+  function renderHome() {
+    setHeader('注册核安全工程师题库', false);
+    const totalAll = bankIndex.subjects.reduce((a, s) => a + s.count, 0);
+    const trackOpts = [
+      ['engineering', '核工程专业组'],
+      ['technology', '核技术专业组'],
+      ['all', '全部'],
+    ];
+
+    const subjectCards = bankIndex.subjects.map(s => {
+      const b = banks[s.id];
+      const qs = b ? b.questions.filter(matchesTrack) : [];
+      const done = qs.filter(q => state.history[q.id]).length;
+      const right = qs.filter(q => state.history[q.id]?.ok).length;
+      const pct = qs.length ? Math.round((done / qs.length) * 100) : 0;
+      const acc = done ? Math.round((right / done) * 100) : 0;
+      const types = s.id === 'case'
+        ? `${qs.length} 个案例`
+        : `${qs.filter(q => q.type === 'single').length} 单选 · ${qs.filter(q => q.type === 'multi').length} 多选`;
+      return `
+        <div class="card subject" data-act="go" data-to="#/subject/${s.id}">
+          <div class="row">
+            <div class="grow">
+              <h2>${esc(s.name)}</h2>
+              <div class="muted">${types}</div>
+            </div>
+            <span class="chev">›</span>
+          </div>
+          <div class="stats">
+            <span>已练 <b>${done}</b> / ${qs.length}</span>
+            <span>正确率 <b>${done ? acc + '%' : '-'}</b></span>
+          </div>
+          <div class="bar"><i style="width:${pct}%"></i></div>
+        </div>`;
+    }).join('');
+
+    const recentHtml = state.exams.length ? `
+      <div class="card">
+        <h3>最近模拟考</h3>
+        ${state.exams.slice(0, 5).map(e => `
+          <div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)">
+            <div class="grow">
+              <div>${esc(e.subjectName)} <span class="tag ${e.track}">${TRACK_LABELS[e.track] || '全部'}</span></div>
+              <div class="muted">${fmtDate(e.ts)} · 用时 ${fmtTime(e.durationSec)}</div>
+            </div>
+            <b style="color:${e.pass ? 'var(--ok)' : 'var(--bad)'}">${e.score}/${e.total}</b>
+          </div>`).join('')}
+      </div>` : '';
+
+    const noticeHtml = totalAll < 30 ? `
+      <div class="card">
+        <h3>题库待批量生成</h3>
+        <p class="muted" style="margin:4px 0 0">当前内置 ${totalAll} 道 2024 考试大纲样题。在电脑项目目录下运行 <code>python tools/gen_questions.py --engine codex</code> 与 <code>python tools/build_bank.py</code> 即可依据四本教材生成完整题库并自动更新。</p>
+      </div>` : '';
+
+    appEl.innerHTML = `
+      <div class="card">
+        <div class="row" style="margin-bottom:8px">
+          <div class="grow"><h3>报考专业组（2024 年版大纲）</h3></div>
+        </div>
+        <div class="seg">
+          ${trackOpts.map(([k, label]) => `<button class="${state.track === k ? 'on' : ''}" data-act="set-track" data-track="${k}">${label}</button>`).join('')}
+        </div>
+        <div class="muted" style="margin-top:8px">客观题满分 120 分（72 分及格，单选 1 分，多选 2 分错选少选均不得分）；案例分析满分 100 分。</div>
+      </div>
+
+      <div class="tiles">
+        <button class="tile" data-act="go" data-to="#/wrong"><span class="ic">✗</span><span>错题本 (${state.wrong.length})</span></button>
+        <button class="tile" data-act="go" data-to="#/fav"><span class="ic">★</span><span>收藏夹 (${state.fav.length})</span></button>
+        <button class="tile" data-act="go" data-to="#/search"><span class="ic">⌕</span><span>全库搜索</span></button>
+      </div>
+
+      ${subjectCards}
+      ${recentHtml}
+      ${noticeHtml}
+    `;
+  }
+
+  function renderSubject(bank) {
+    setHeader(bank.name, true, '#/');
+    const qs = bank.questions.filter(matchesTrack);
+    const ids = new Set(qs.map(q => q.id));
+    const wrongCount = state.wrong.filter(id => ids.has(id)).length;
+    const favCount = state.fav.filter(id => ids.has(id)).length;
+    const undoneCount = qs.filter(q => !state.history[q.id]).length;
+
+    const groups = [];
+    const byPart = new Map();
+    for (const ch of bank.chapters) {
+      if (!matchesTrack(ch)) continue;
+      const chQs = bank.questions.filter(q => q.chapter === ch.id && matchesTrack(q));
+      if (!chQs.length) continue;
+      const done = chQs.filter(q => state.history[q.id]).length;
+      const key = ch.part || '章节';
+      if (!byPart.has(key)) {
+        const arr = [];
+        byPart.set(key, arr);
+        groups.push([key, arr]);
+      }
+      byPart.get(key).push({ ...ch, count: chQs.length, done });
+    }
+
+    const examDesc = bank.subject === 'case'
+      ? '4 个案例 · 180 分钟 · 满分 100 分'
+      : '必考 55单+15多 + 选考 25单+5多 · 150 分钟 · 120 分';
+
+    appEl.innerHTML = `
+      <div class="card mode-list">
+        <div class="item" data-act="start-seq" data-subject="${bank.subject}">
+          <div class="ic">▶</div>
+          <div class="grow">
+            <div>顺序练习</div>
+            <div class="muted">共 ${qs.length} ${bank.subject === 'case' ? '案例' : '题'}，未做 ${undoneCount}</div>
+          </div>
+          <span class="chev">›</span>
+        </div>
+        <div class="item" data-act="start-rand" data-subject="${bank.subject}">
+          <div class="ic">⇄</div>
+          <div class="grow">
+            <div>随机刷题</div>
+            <div class="muted">${bank.subject === 'case' ? '随机抽取 4 个案例' : '随机抽取 20 题快速巩固'}</div>
+          </div>
+          <span class="chev">›</span>
+        </div>
+        <div class="item" data-act="start-exam" data-subject="${bank.subject}">
+          <div class="ic">⏱</div>
+          <div class="grow">
+            <div>全真模拟考</div>
+            <div class="muted">${examDesc}</div>
+          </div>
+          <span class="chev">›</span>
+        </div>
+        ${wrongCount ? `
+        <div class="item" data-act="start-sub-wrong" data-subject="${bank.subject}">
+          <div class="ic" style="background:var(--bad-soft);color:var(--bad)">✗</div>
+          <div class="grow"><div>本科错题重练</div><div class="muted">${wrongCount} 题</div></div>
+          <span class="chev">›</span>
+        </div>` : ''}
+        ${favCount ? `
+        <div class="item" data-act="start-sub-fav" data-subject="${bank.subject}">
+          <div class="ic" style="background:#fbefdc;color:var(--warn)">★</div>
+          <div class="grow"><div>本科收藏练习</div><div class="muted">${favCount} 题</div></div>
+          <span class="chev">›</span>
+        </div>` : ''}
+      </div>
+
+      ${groups.length ? groups.map(([part, chs]) => `
+        <div class="part-title">${esc(part)}</div>
+        <div style="border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);margin-bottom:8px">
+          ${chs.map(ch => {
+            const pct = ch.count ? Math.round((ch.done / ch.count) * 100) : 0;
+            const pageTag = ch.pages?.length ? `P${ch.pages[0]}-${ch.pages[1]}` : '';
+            return `
+              <div class="chapter" data-act="start-chapter" data-subject="${bank.subject}" data-chapter="${esc(ch.id)}">
+                <div class="grow">
+                  <div class="t">${esc(ch.group ? ch.group + ' · ' : '')}${esc(ch.section)}</div>
+                  <div class="muted" style="margin-top:4px">
+                    <span class="tag ${ch.id.endsWith('official') ? 'official' : ch.track}">${ch.id.endsWith('official') ? '官方样题' : (TRACK_LABELS[ch.track] || '')}</span>
+                    ${pageTag ? `<span>${pageTag}</span> · ` : ''}已练 ${ch.done}/${ch.count}
+                  </div>
+                  <div class="progress"><i style="width:${pct}%"></i></div>
+                </div>
+                <span class="chev">›</span>
+              </div>`;
+          }).join('')}
+        </div>`).join('') : '<div class="empty">当前专业组下暂无题目，请先生成题库或切换专业组。</div>'}
+    `;
+  }
+
+  function renderChoiceOptions(q, selected, revealed, subIdx = null) {
+    const isMulti = q.type === 'multi';
+    const selSet = new Set(String(selected || '').split(''));
+    const ansSet = new Set(String(q.answer || '').split(''));
+    return `<div class="opts">${q.options.map((opt, i) => {
+      const k = LETTERS[i];
+      const cls = ['opt'];
+      if (isMulti) cls.push('multi');
+      if (revealed) {
+        if (ansSet.has(k) && selSet.has(k)) cls.push('right');
+        else if (ansSet.has(k) && !selSet.has(k)) cls.push(selSet.size ? 'missed' : 'right');
+        else if (!ansSet.has(k) && selSet.has(k)) cls.push('wrong');
+      } else if (selSet.has(k)) {
+        cls.push('sel');
+      }
+      const subAttr = subIdx === null ? '' : ` data-sub="${subIdx}"`;
+      return `<button class="${cls.join(' ')}" data-act="pick" data-key="${k}"${subAttr}${revealed ? ' disabled' : ''}><b>${k}</b><span>${esc(opt)}</span></button>`;
+    }).join('')}</div>`;
+  }
+
+  function renderQuiz() {
+    const q = session.questions[session.idx];
+    const total = session.questions.length;
+    setHeader(session.title, true, session.backHash);
+
+    const isFav = state.fav.includes(q.id);
+    const isWrong = state.wrong.includes(q.id);
+    const revealed = session.mode === 'review' || (session.mode === 'practice' && !!session.submitted[q.id]) || session.finished;
+
+    let bodyHtml = '';
+    if (q.type === 'case') {
+      bodyHtml = renderCaseBody(q, revealed);
+    } else {
+      const sel = session.answers[q.id] || '';
+      const ok = revealed && isCorrect(q, sel);
+      const tags = [
+        `<span class="tag">${TYPE_LABELS[q.type]}</span>`,
+        q.origin === 'official'
+          ? '<span class="tag official">官方样题</span>'
+          : (q.track ? `<span class="tag ${q.track}">${TRACK_LABELS[q.track]}</span>` : ''),
+        q.knowledge_point ? `<span class="muted">${esc(q.knowledge_point)}</span>` : '',
+      ].filter(Boolean).join('');
+
+      bodyHtml = `
+        <div class="card">
+          <div class="q-head">${tags}<span class="num">${session.idx + 1} / ${total}</span></div>
+          <div class="stem">${esc(q.stem)}</div>
+          ${renderChoiceOptions(q, sel, revealed)}
+          ${!revealed && q.type === 'multi' && session.mode === 'practice' ? `
+            <button class="btn primary block" style="margin-top:14px" data-act="submit-multi"${sel.length ? '' : ' disabled'}>确认答案</button>` : ''}
+          ${revealed ? `
+            <div class="feedback">
+              <div class="verdict ${ok ? 'ok' : 'bad'}">${sel ? (ok ? '✓ 回答正确' : `✗ 回答错误（你的答案：${esc(sel)}）`) : '未作答'} · 正确答案：${esc(q.answer)}</div>
+              <div>${esc(q.explanation || '暂无解析')}</div>
+              ${state.prefs.showSource && q.source_quote ? `<div class="src">教材依据：${esc(q.source_quote)}${q.pages?.length ? `（P${q.pages[0]}-${q.pages[1]}）` : ''}</div>` : ''}
+              ${isWrong ? `<div style="margin-top:10px"><button class="btn" data-act="remove-wrong" data-id="${esc(q.id)}">移出错题本</button></div>` : ''}
+            </div>` : ''}
+        </div>`;
+    }
+
+    const isLast = session.idx === total - 1;
+    const rightBtn = session.mode === 'exam' && !session.finished && isLast
+      ? `<button class="btn primary" data-act="confirm-finish">交卷</button>`
+      : `<button class="btn primary" data-act="next"${isLast ? ' disabled' : ''}>下一题</button>`;
+
+    appEl.innerHTML = `
+      ${bodyHtml}
+      <div class="bottombar">
+        <div class="inner">
+          <button class="btn" data-act="prev"${session.idx === 0 ? ' disabled' : ''}>上一题</button>
+          <button class="btn" data-act="open-sheet">题卡 ${session.idx + 1}/${total}</button>
+          <button class="btn icon${isFav ? ' on' : ''}" data-act="toggle-fav" aria-label="收藏">${isFav ? '★' : '☆'}</button>
+          ${session.mode === 'exam' && !session.finished && !isLast ? `<button class="btn" data-act="confirm-finish">交卷</button>` : ''}
+          ${rightBtn}
+        </div>
+      </div>`;
+  }
+
+  function renderCaseBody(q, allRevealed) {
+    const collapsed = !!session.scenarioCollapsed[q.id];
+    const ansMap = session.answers[q.id] || {};
+    const subsHtml = q.subs.map((sub, si) => {
+      const subKey = `${q.id}_${si}`;
+      const subRevealed = allRevealed || !!session.caseRevealed[subKey];
+      if (sub.type === 'short') {
+        const draft = state.notes[subKey] || '';
+        const kps = sub.key_points || [];
+        return `
+          <div class="sub">
+            <div class="q-head"><span class="tag">第 ${si + 1} 问 · 问答题</span></div>
+            <div class="stem">${esc(sub.stem)}</div>
+            <textarea placeholder="可在此列出作答要点（自动保存），然后对照参考答案自评…" data-act="note" data-key="${esc(subKey)}">${esc(draft)}</textarea>
+            ${!subRevealed ? `<button class="btn primary block" style="margin-top:10px" data-act="reveal-sub" data-sub="${si}">查看参考答案与评分要点</button>` : `
+              <div class="feedback">
+                <div class="verdict ok">参考答案</div>
+                <div class="ref">${esc(sub.reference_answer)}</div>
+                ${kps.length ? `
+                  <div style="margin-top:10px;font-weight:600">评分要点自检（勾选已答到的要点）：</div>
+                  ${kps.map((kp, ki) => {
+                    const ck = `${subKey}_${ki}`;
+                    return `<label class="kp"><input type="checkbox" data-act="kp-check" data-key="${esc(ck)}"${session.caseChecks[ck] ? ' checked' : ''}><span>${esc(kp)}</span></label>`;
+                  }).join('')}` : ''}
+                ${sub.explanation ? `<div class="src">${esc(sub.explanation)}</div>` : ''}
+              </div>`}
+          </div>`;
+      } else {
+        const sel = ansMap[si] || '';
+        const ok = subRevealed && isCorrect(sub, sel);
+        return `
+          <div class="sub">
+            <div class="q-head"><span class="tag">第 ${si + 1} 问 · ${TYPE_LABELS[sub.type]}</span></div>
+            <div class="stem">${esc(sub.stem)}</div>
+            ${renderChoiceOptions(sub, sel, subRevealed, si)}
+            ${!subRevealed && sub.type === 'multi' && session.mode === 'practice' ? `
+              <button class="btn primary block" style="margin-top:10px" data-act="submit-case-multi" data-sub="${si}"${sel.length ? '' : ' disabled'}>确认本题答案</button>` : ''}
+            ${subRevealed ? `
+              <div class="feedback">
+                <div class="verdict ${ok ? 'ok' : 'bad'}">${sel ? (ok ? '✓ 回答正确' : `✗ 回答错误（你的答案：${esc(sel)}）`) : '未作答'} · 正确答案：${esc(sub.answer)}</div>
+                <div>${esc(sub.explanation || '')}</div>
+              </div>` : ''}
+          </div>`;
+      }
+    }).join('');
+
+    return `
+      <div class="card">
+        <div class="q-head">
+          <span class="tag">案例分析</span>
+          ${q.origin === 'official' ? '<span class="tag official">官方样题</span>' : (q.track ? `<span class="tag ${q.track}">${TRACK_LABELS[q.track]}</span>` : '')}
+          <span class="num">${session.idx + 1} / ${session.questions.length}</span>
+        </div>
+        <h2>${esc(q.title || '案例背景')}</h2>
+        <div class="scenario${collapsed ? ' collapsed' : ''}">${esc(q.scenario)}</div>
+        <button class="btn" style="margin-top:10px" data-act="toggle-scenario">${collapsed ? '展开案例材料' : '收起案例材料'}</button>
+        ${subsHtml}
+        ${session.mode === 'practice' ? `
+          <div class="grid2" style="margin-top:16px">
+            <button class="btn" data-act="mark-case" data-ok="0">标为需复习（入错题本）</button>
+            <button class="btn primary" data-act="mark-case" data-ok="1">本案例已掌握</button>
+          </div>` : ''}
+      </div>`;
+  }
+
+  function renderResult() {
+    setHeader('模拟考成绩', true, lastResult.subject ? `#/subject/${lastResult.subject}` : '#/');
+    const r = lastResult;
+    const qs = r.session.questions;
+    const wrongQs = qs.filter(q => {
+      if (q.type === 'case') return !gradeCaseQuestion(q, r.session.answers[q.id], r.session.caseChecks).ok;
+      return !isCorrect(q, r.session.answers[q.id]);
+    });
+
+    appEl.innerHTML = `
+      <div class="card score">
+        <div class="muted">${esc(r.subjectName)}</div>
+        <div class="big">${r.score}<span style="font-size:20px;color:var(--muted)"> / ${r.total}</span></div>
+        <div class="${r.pass ? 'pass' : 'fail'}" style="margin:6px 0 12px">${r.pass ? `✓ 通过（及格线 ${r.passScore} 分）` : `未及格（及格线 ${r.passScore} 分）`}</div>
+        <div class="stats" style="justify-content:center">
+          <span>用时 <b>${fmtTime(r.durationSec)}</b></span>
+          ${r.singleTot ? `<span>单选 <b>${r.singleOk}/${r.singleTot}</b></span>` : ''}
+          ${r.multiTot ? `<span>多选 <b>${r.multiOk}/${r.multiTot}</b></span>` : ''}
+          ${r.caseTot ? `<span>案例 <b>${r.caseOk}/${r.caseTot}</b></span>` : ''}
+        </div>
+      </div>
+
+      <div class="grid2" style="margin-bottom:12px">
+        <button class="btn primary" data-act="review-all">查看全部解析</button>
+        <button class="btn" data-act="review-wrong"${wrongQs.length ? '' : ' disabled'}>仅看错题 (${wrongQs.length})</button>
+      </div>
+
+      <div class="card">
+        <h3>答题详情</h3>
+        <div class="sheet-grid">
+          ${qs.map((q, i) => {
+            const ok = q.type === 'case'
+              ? gradeCaseQuestion(q, r.session.answers[q.id], r.session.caseChecks).ok
+              : isCorrect(q, r.session.answers[q.id]);
+            return `<button class="${ok ? 'right' : 'wrong'}" data-act="review-at" data-idx="${i}">${i + 1}</button>`;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  let colFilter = 'all';
+  function renderCollection(kind) {
+    const isWrong = kind === 'wrong';
+    setHeader(isWrong ? '错题本' : '收藏夹', true, '#/');
+    const ids = isWrong ? state.wrong : state.fav;
+    const items = ids.map(findQuestion).filter(Boolean);
+    const filtered = colFilter === 'all' ? items : items.filter(q => q.subject === colFilter);
+
+    appEl.innerHTML = `
+      <div class="card">
+        <div class="seg" style="margin-bottom:10px">
+          <button class="${colFilter === 'all' ? 'on' : ''}" data-act="col-filter" data-val="all" data-kind="${kind}">全部(${items.length})</button>
+          ${bankIndex.subjects.map(s => {
+            const c = items.filter(q => q.subject === s.id).length;
+            return `<button class="${colFilter === s.id ? 'on' : ''}" data-act="col-filter" data-val="${s.id}" data-kind="${kind}">${s.name.replace('核安全', '').slice(0, 4)}(${c})</button>`;
+          }).join('')}
+        </div>
+        <div class="row">
+          <button class="btn primary grow" data-act="start-col" data-kind="${kind}"${filtered.length ? '' : ' disabled'}>开始练习 (${filtered.length})</button>
+          ${isWrong && filtered.length ? `<button class="btn danger" data-act="clear-wrong">清空</button>` : ''}
+        </div>
+      </div>
+      <div class="card">
+        ${filtered.length ? filtered.map((q, i) => `
+          <div class="list-item" data-act="open-col-item" data-kind="${kind}" data-idx="${i}">
+            <div><span class="tag">${TYPE_LABELS[q.type]}</span><span class="muted">${esc(q.subjectName)}</span></div>
+            <div style="margin-top:4px">${esc((q.stem || q.title || q.scenario).slice(0, 80))}</div>
+          </div>`).join('') : `<div class="empty">${isWrong ? '目前没有错题，继续保持！' : '还没有收藏题目。'}</div>`}
+      </div>
+    `;
+  }
+
+  let searchQuery = '';
+  function renderSearchResults(qstr) {
+    const box = $('#searchResults');
+    if (!box) return;
+    const trimmed = qstr.trim();
+    if (!trimmed) {
+      box.innerHTML = '<div class="empty">输入关键词开始检索（如：纵深防御、剂量限值、许可证、INES）</div>';
+      return;
+    }
+    const low = trimmed.toLowerCase();
+    const matches = allQuestions().filter(q => {
+      const hay = [q.stem, q.title, q.scenario, q.explanation, q.knowledge_point, ...(q.options || [])].join(' ').toLowerCase();
+      return hay.includes(low);
+    }).slice(0, 60);
+    const re = new RegExp(trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+    const hi = text => esc(text).replace(re, m => `<mark>${m}</mark>`);
+    box.innerHTML = matches.length ? matches.map(q => `
+      <div class="list-item" data-act="open-single" data-id="${esc(q.id)}">
+        <div><span class="tag">${TYPE_LABELS[q.type]}</span><span class="muted">${esc(q.subjectName)}</span></div>
+        <div style="margin-top:4px">${hi((q.stem || q.title || q.scenario).slice(0, 100))}</div>
+      </div>`).join('') : '<div class="empty">未找到相关题目</div>';
+  }
+
+  function renderSearch() {
+    setHeader('全库搜索', true, '#/');
+    appEl.innerHTML = `
+      <div class="card">
+        <input id="searchInput" type="search" value="${esc(searchQuery)}" placeholder="输入关键词搜索题干、选项、解析或知识点…">
+      </div>
+      <div class="card" id="searchResults"></div>
+    `;
+    renderSearchResults(searchQuery);
+    const inp = $('#searchInput');
+    if (inp) {
+      inp.focus();
+      inp.addEventListener('input', e => {
+        searchQuery = e.target.value;
+        renderSearchResults(searchQuery);
+      });
+    }
+  }
+
+  function renderSettings() {
+    setHeader('设置与数据', true, '#/');
+    const sizes = [[15, '小'], [16, '标准'], [18, '大'], [20, '特大']];
+    const doneCount = Object.keys(state.history).length;
+    appEl.innerHTML = `
+      <div class="card">
+        <div class="setting">
+          <div style="margin-bottom:8px">字体大小</div>
+          <div class="seg">
+            ${sizes.map(([px, label]) => `<button class="${state.prefs.fontSize === px ? 'on' : ''}" data-act="set-font" data-px="${px}">${label}</button>`).join('')}
+          </div>
+        </div>
+        <div class="setting row">
+          <div class="grow"><div>单选答对后自动下一题</div><div class="muted">练习模式下生效</div></div>
+          <input type="checkbox" style="width:22px;height:22px" data-act="toggle-pref" data-key="autoNext"${state.prefs.autoNext ? ' checked' : ''}>
+        </div>
+        <div class="setting row">
+          <div class="grow"><div>错题本答对后自动移出</div></div>
+          <input type="checkbox" style="width:22px;height:22px" data-act="toggle-pref" data-key="removeWrongOnRight"${state.prefs.removeWrongOnRight ? ' checked' : ''}>
+        </div>
+        <div class="setting row">
+          <div class="grow"><div>解析显示教材原文依据</div></div>
+          <input type="checkbox" style="width:22px;height:22px" data-act="toggle-pref" data-key="showSource"${state.prefs.showSource ? ' checked' : ''}>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>学习进度备份</h3>
+        <p class="muted">进度保存在本机浏览器中（已记录 ${doneCount} 题，错题 ${state.wrong.length}，收藏 ${state.fav.length}）。更换设备或清理缓存前可导出备份。</p>
+        <div class="grid2" style="margin-top:10px">
+          <button class="btn primary" data-act="export-data">导出进度 JSON</button>
+          <button class="btn" data-act="import-data">导入进度 JSON</button>
+        </div>
+        <input id="importFile" type="file" accept="application/json,.json" hidden>
+        <button class="btn danger block" style="margin-top:12px" data-act="reset-data">清空全部学习记录</button>
+      </div>
+
+      <div class="card muted">
+        <div>题库版本：${esc(bankIndex?.version || '-')}</div>
+        <div>构建时间：${esc(bankIndex?.built_at || '-')}</div>
+        <div>运行模式：${window.__SINGLE_FILE__ ? '离线单文件版' : 'PWA 离线应用'}</div>
+      </div>
+    `;
+  }
+
+  // ---------- modal ----------
+  function closeModal() {
+    modalEl.hidden = true;
+    modalEl.innerHTML = '';
+  }
+
+  function openSheet() {
+    if (!session) return;
+    const isExam = session.mode === 'exam' && !session.finished;
+    modalEl.innerHTML = `
+      <div class="sheet">
+        <div class="row">
+          <h3 class="grow">答题卡（${session.idx + 1} / ${session.questions.length}）</h3>
+          <button class="btn" data-act="close-modal">关闭</button>
+        </div>
+        <div class="sheet-grid">
+          ${session.questions.map((q, i) => {
+            const cls = [];
+            if (i === session.idx) cls.push('cur');
+            const ans = session.answers[q.id];
+            const sub = session.submitted[q.id];
+            if (isExam) {
+              const answered = q.type === 'case' ? (ans && Object.keys(ans).length > 0) : !!ans;
+              if (answered) cls.push('done');
+            } else if (sub || session.mode === 'review') {
+              const ok = q.type === 'case'
+                ? gradeCaseQuestion(q, ans, session.caseChecks).ok
+                : isCorrect(q, ans);
+              cls.push(ok ? 'right' : 'wrong');
+            }
+            return `<button class="${cls.join(' ')}" data-act="jump" data-idx="${i}">${i + 1}</button>`;
+          }).join('')}
+        </div>
+        ${isExam ? `<button class="btn primary block" data-act="confirm-finish">交卷并查看成绩</button>` : ''}
+      </div>`;
+    modalEl.hidden = false;
+  }
+
+  function confirmFinishModal() {
+    if (!session) return;
+    const unanswered = session.questions.filter(q => {
+      const a = session.answers[q.id];
+      return q.type === 'case' ? (!a || !Object.keys(a).length) : !a;
+    }).length;
+    modalEl.innerHTML = `
+      <div class="sheet">
+        <h3>确认交卷？</h3>
+        <p class="muted">${unanswered ? `还有 ${unanswered} 题未作答，确定现在交卷吗？` : '全部题目已作答，确定交卷并评分吗？'}</p>
+        <div class="grid2" style="margin-top:12px">
+          <button class="btn" data-act="close-modal">继续答题</button>
+          <button class="btn primary" data-act="do-finish">确认交卷</button>
+        </div>
+      </div>`;
+    modalEl.hidden = false;
+  }
+
+  // ---------- mock exam builder ----------
+  function buildMockExam(bank) {
+    if (bank.subject === 'case') {
+      const pool = bank.questions.filter(matchesTrack);
+      const picked = shuffle(pool).slice(0, 4);
+      return { questions: picked, durationSec: 180 * 60 };
+    }
+    const common = bank.questions.filter(q => (q.track || 'common') === 'common');
+    const spec = bank.questions.filter(q => state.track === 'all' ? q.track !== 'common' : q.track === state.track);
+
+    const pick = (arr, type, n) => shuffle(arr.filter(q => q.type === type)).slice(0, n);
+    let singles = [...pick(common, 'single', 55), ...pick(spec, 'single', 25)];
+    let multis = [...pick(common, 'multi', 15), ...pick(spec, 'multi', 5)];
+
+    // If bank is still small, top up from remaining track-eligible questions without duplicating
+    const used = new Set([...singles, ...multis].map(q => q.id));
+    const eligible = bank.questions.filter(q => matchesTrack(q) && !used.has(q.id));
+    if (singles.length < 80) singles.push(...pick(eligible, 'single', 80 - singles.length));
+    if (multis.length < 20) multis.push(...pick(eligible, 'multi', 20 - multis.length));
+
+    return { questions: [...singles, ...multis], durationSec: 150 * 60 };
+  }
+
+  // ---------- events ----------
+  document.addEventListener('click', async e => {
+    if (e.target === modalEl) return closeModal();
+    if (e.target === backBtn) {
+      const to = backBtn.dataset.to;
+      if (to) navigate(to);
+      else history.back();
+      return;
+    }
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    const act = el.dataset.act;
+
+    if (act === 'go') return navigate(el.dataset.to);
+    if (act === 'close-modal') return closeModal();
+
+    if (act === 'set-track') {
+      state.track = el.dataset.track;
+      saveState();
+      return renderHome();
+    }
+
+    if (act === 'start-seq' || act === 'start-rand' || act === 'start-exam' || act === 'start-sub-wrong' || act === 'start-sub-fav' || act === 'start-chapter') {
+      const subj = el.dataset.subject;
+      const bank = await loadSubject(subj);
+      let qs = bank.questions.filter(matchesTrack);
+      let title = bank.name;
+      let mode = 'practice';
+      let durationSec = 0;
+      let fromWrong = false;
+
+      if (act === 'start-chapter') {
+        const chId = el.dataset.chapter;
+        const ch = bank.chapters.find(c => c.id === chId);
+        qs = bank.questions.filter(q => q.chapter === chId && matchesTrack(q));
+        title = ch ? ch.section : bank.name;
+      } else if (act === 'start-seq') {
+        const undone = qs.filter(q => !state.history[q.id]);
+        const done = qs.filter(q => state.history[q.id]);
+        qs = [...undone, ...done];
+        title = bank.name + ' · 顺序';
+      } else if (act === 'start-rand') {
+        qs = shuffle(qs).slice(0, subj === 'case' ? 4 : 20);
+        title = bank.name + ' · 随机';
+      } else if (act === 'start-exam') {
+        const built = buildMockExam(bank);
+        qs = built.questions;
+        durationSec = built.durationSec;
+        mode = 'exam';
+        title = bank.name + ' · 模拟考';
+      } else if (act === 'start-sub-wrong') {
+        const set = new Set(state.wrong);
+        qs = qs.filter(q => set.has(q.id));
+        title = bank.name + ' · 错题';
+        fromWrong = true;
+      } else if (act === 'start-sub-fav') {
+        const set = new Set(state.fav);
+        qs = qs.filter(q => set.has(q.id));
+        title = bank.name + ' · 收藏';
+      }
+
+      if (!qs.length) return toast('当前筛选下没有题目');
+      startSession({ title, mode, subject: subj, subjectName: bank.name, questions: qs, durationSec, fromWrong });
+      return;
+    }
+
+    if (act === 'pick' && session) {
+      const q = session.questions[session.idx];
+      const key = el.dataset.key;
+      const subAttr = el.dataset.sub;
+      if (subAttr !== undefined) {
+        const si = Number(subAttr);
+        const sub = q.subs[si];
+        const map = (session.answers[q.id] = session.answers[q.id] || {});
+        if (sub.type === 'multi') {
+          const set = new Set((map[si] || '').split(''));
+          if (set.has(key)) set.delete(key); else set.add(key);
+          map[si] = Array.from(set).sort().join('');
+        } else {
+          map[si] = key;
+          if (session.mode === 'practice') session.caseRevealed[`${q.id}_${si}`] = true;
+        }
+        return renderQuiz();
+      }
+
+      if (q.type === 'multi') {
+        const set = new Set((session.answers[q.id] || '').split(''));
+        if (set.has(key)) set.delete(key); else set.add(key);
+        session.answers[q.id] = Array.from(set).sort().join('');
+        return renderQuiz();
+      } else {
+        session.answers[q.id] = key;
+        if (session.mode === 'practice') {
+          session.submitted[q.id] = true;
+          const ok = isCorrect(q, key);
+          recordResult(q.id, ok, key, session.fromWrong);
+          renderQuiz();
+          if (ok && state.prefs.autoNext && session.idx < session.questions.length - 1) {
+            setTimeout(() => {
+              if (session && session.idx < session.questions.length - 1) {
+                session.idx++;
+                renderQuiz();
+                window.scrollTo(0, 0);
+              }
+            }, 450);
+          }
+          return;
+        }
+        return renderQuiz();
+      }
+    }
+
+    if (act === 'submit-multi' && session) {
+      const q = session.questions[session.idx];
+      const sel = session.answers[q.id] || '';
+      if (!sel) return;
+      session.submitted[q.id] = true;
+      recordResult(q.id, isCorrect(q, sel), sel, session.fromWrong);
+      return renderQuiz();
+    }
+
+    if (act === 'submit-case-multi' && session) {
+      const q = session.questions[session.idx];
+      const si = Number(el.dataset.sub);
+      session.caseRevealed[`${q.id}_${si}`] = true;
+      return renderQuiz();
+    }
+
+    if (act === 'reveal-sub' && session) {
+      const q = session.questions[session.idx];
+      session.caseRevealed[`${q.id}_${el.dataset.sub}`] = true;
+      return renderQuiz();
+    }
+
+    if (act === 'toggle-scenario' && session) {
+      const q = session.questions[session.idx];
+      session.scenarioCollapsed[q.id] = !session.scenarioCollapsed[q.id];
+      return renderQuiz();
+    }
+
+    if (act === 'mark-case' && session) {
+      const q = session.questions[session.idx];
+      const ok = el.dataset.ok === '1';
+      session.submitted[q.id] = true;
+      recordResult(q.id, ok, ok ? '掌握' : '待复习', session.fromWrong);
+      toast(ok ? '已标记为掌握' : '已加入错题本');
+      if (session.idx < session.questions.length - 1) {
+        session.idx++;
+        window.scrollTo(0, 0);
+      }
+      return renderQuiz();
+    }
+
+    if (act === 'remove-wrong') {
+      const id = el.dataset.id;
+      state.wrong = state.wrong.filter(x => x !== id);
+      saveState();
+      toast('已移出错题本');
+      return renderQuiz();
+    }
+
+    if (act === 'prev' && session && session.idx > 0) {
+      session.idx--;
+      window.scrollTo(0, 0);
+      return renderQuiz();
+    }
+    if (act === 'next' && session && session.idx < session.questions.length - 1) {
+      session.idx++;
+      window.scrollTo(0, 0);
+      return renderQuiz();
+    }
+    if (act === 'open-sheet') return openSheet();
+    if (act === 'jump' && session) {
+      session.idx = Number(el.dataset.idx);
+      closeModal();
+      window.scrollTo(0, 0);
+      return renderQuiz();
+    }
+    if (act === 'toggle-fav' && session) {
+      toggleFav(session.questions[session.idx].id);
+      return renderQuiz();
+    }
+    if (act === 'confirm-finish') return confirmFinishModal();
+    if (act === 'do-finish') return finishExam();
+
+    if (act === 'review-all' && lastResult) {
+      session = { ...lastResult.session, mode: 'review', idx: 0, backHash: '#/result' };
+      return navigate('#/quiz');
+    }
+    if (act === 'review-wrong' && lastResult) {
+      const qs = lastResult.session.questions.filter(q => {
+        if (q.type === 'case') return !gradeCaseQuestion(q, lastResult.session.answers[q.id], lastResult.session.caseChecks).ok;
+        return !isCorrect(q, lastResult.session.answers[q.id]);
+      });
+      if (!qs.length) return;
+      session = { ...lastResult.session, title: lastResult.subjectName + ' · 错题解析', mode: 'review', questions: qs, idx: 0, backHash: '#/result' };
+      return navigate('#/quiz');
+    }
+    if (act === 'review-at' && lastResult) {
+      session = { ...lastResult.session, mode: 'review', idx: Number(el.dataset.idx), backHash: '#/result' };
+      return navigate('#/quiz');
+    }
+
+    if (act === 'col-filter') {
+      colFilter = el.dataset.val;
+      return renderCollection(el.dataset.kind);
+    }
+    if (act === 'start-col' || act === 'open-col-item') {
+      const kind = el.dataset.kind;
+      const ids = kind === 'wrong' ? state.wrong : state.fav;
+      const items = ids.map(findQuestion).filter(Boolean);
+      const filtered = colFilter === 'all' ? items : items.filter(q => q.subject === colFilter);
+      if (!filtered.length) return;
+      startSession({
+        title: kind === 'wrong' ? '错题本' : '收藏夹',
+        mode: 'practice',
+        questions: filtered,
+        startIdx: act === 'open-col-item' ? Number(el.dataset.idx) : 0,
+        fromWrong: kind === 'wrong',
+        backHash: `#/${kind}`,
+      });
+      return;
+    }
+    if (act === 'clear-wrong') {
+      if (!confirm('确定清空错题本吗？')) return;
+      if (colFilter === 'all') {
+        state.wrong = [];
+      } else {
+        const drop = new Set(allQuestions().filter(q => q.subject === colFilter).map(q => q.id));
+        state.wrong = state.wrong.filter(id => !drop.has(id));
+      }
+      saveState();
+      return renderCollection('wrong');
+    }
+    if (act === 'open-single') {
+      const q = findQuestion(el.dataset.id);
+      if (!q) return;
+      startSession({ title: q.subjectName, mode: 'practice', questions: [q], backHash: '#/search' });
+      return;
+    }
+
+    if (act === 'set-font') {
+      state.prefs.fontSize = Number(el.dataset.px);
+      saveState();
+      applyPrefs();
+      return renderSettings();
+    }
+    if (act === 'export-data') {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `核安全题库进度_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      return toast('已导出进度文件');
+    }
+    if (act === 'import-data') {
+      const inp = $('#importFile');
+      inp.onchange = async () => {
+        const f = inp.files[0];
+        if (!f) return;
+        try {
+          const data = JSON.parse(await f.text());
+          if (!data || typeof data !== 'object' || !data.history) throw new Error('格式不正确');
+          state = { ...defaultState(), ...data, prefs: { ...defaultState().prefs, ...(data.prefs || {}) } };
+          saveState();
+          applyPrefs();
+          toast('进度导入成功');
+          renderSettings();
+        } catch (err) {
+          toast('导入失败：' + err.message);
+        }
+      };
+      inp.click();
+      return;
+    }
+    if (act === 'reset-data') {
+      if (!confirm('确定清空所有做题记录、错题本、收藏夹和模拟考成绩？此操作不可撤销。')) return;
+      state = defaultState();
+      saveState();
+      applyPrefs();
+      toast('已清空全部记录');
+      return renderSettings();
+    }
+  });
+
+  document.addEventListener('change', e => {
+    const el = e.target.closest('[data-act]');
+    if (!el) return;
+    if (el.dataset.act === 'toggle-pref') {
+      state.prefs[el.dataset.key] = el.checked;
+      saveState();
+    } else if (el.dataset.act === 'kp-check' && session) {
+      session.caseChecks[el.dataset.key] = el.checked;
+    }
+  });
+
+  document.addEventListener('input', e => {
+    const el = e.target.closest('textarea[data-act="note"]');
+    if (!el) return;
+    state.notes[el.dataset.key] = el.value;
+    saveState();
+  });
+
+  document.addEventListener('keydown', e => {
+    if (!session || location.hash !== '#/quiz') return;
+    if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+    if (e.key === 'ArrowLeft' && session.idx > 0) { session.idx--; renderQuiz(); }
+    else if (e.key === 'ArrowRight' && session.idx < session.questions.length - 1) { session.idx++; renderQuiz(); }
+  });
+
+  window.addEventListener('hashchange', render);
+
+  // ---------- boot ----------
+  applyPrefs();
+  if (!window.__SINGLE_FILE__ && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+  render();
+})();
