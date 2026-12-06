@@ -676,4 +676,26 @@ let examSeed = null;
   d.window.close();
 }
 
+// T30 PWA install bar: hidden in single-file, shown in PWA, disappears on dismiss / appinstalled
+{
+  const d1 = boot(); // single-file
+  await wait(100);
+  ok('T30 install bar hidden in single-file', !doc(d1).querySelector('.install-bar'));
+  d1.window.close();
+
+  const d2 = boot({ pwa: true });
+  await wait(120);
+  ok('T30 install bar shown in PWA', !!doc(d2).querySelector('.install-bar'));
+  click(d2, '[data-act="dismiss-install"]');
+  await wait(40);
+  ok('T30 dismiss hides home install bar', !doc(d2).querySelector('.install-bar'));
+  doc(d2).querySelectorAll('#tabbar .tab')[4].click();
+  await wait(80);
+  ok('T30 settings still offers install button', !!doc(d2).querySelector('[data-act="install-app"]'));
+  d2.window.dispatchEvent(new d2.window.Event('appinstalled'));
+  await wait(40);
+  ok('T30 appinstalled hides install button', !doc(d2).querySelector('[data-act="install-app"]'));
+  d2.window.close();
+}
+
 console.log(`\nALL ${passed} ASSERTIONS PASSED`);

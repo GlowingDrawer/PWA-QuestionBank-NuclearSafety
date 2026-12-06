@@ -702,6 +702,31 @@ body.with-tabbar main {
   transition: width 0.3s var(--ease);
 }
 
+.card.install-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 12px;
+  margin-bottom: 10px;
+}
+
+.install-ic {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+
+.install-txt {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
 .subject {
   cursor: pointer;
   transition: transform 0.18s var(--ease), box-shadow 0.2s var(--ease), border-color 0.2s var(--ease);

@@ -39,6 +39,7 @@
     close: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
     info: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
     inbox: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>',
+    download: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
   };
 
   // ---------- state ----------
@@ -59,6 +60,7 @@
       showSource: true,
       explainCollapsed: false,   // 解析默认收起（全局记忆，规格 §8.1）
       examAutoSubmit: false,     // 到时自动交卷（规格 §10.2：默认关）
+      installDismissed: false,   // 首页安装横幅是否已关闭
     },
   });
 
@@ -739,6 +741,58 @@
       <div class="card"><span class="skel" style="width:100%;height:44px"></span></div>`;
   }
 
+  // ---------- PWA install prompt ----------
+  let deferredInstallPrompt = null;
+  let pwaInstalled = false;
+
+  function isStandalone() {
+    return pwaInstalled ||
+      !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true;
+  }
+
+  function canShowInstall() {
+    return !window.__SINGLE_FILE__ && location.protocol.startsWith('http') && !isStandalone();
+  }
+
+  function installCardHtml() {
+    if (!canShowInstall() || state.prefs.installDismissed) return '';
+    return `
+      <div class="card install-bar">
+        <span class="install-ic" aria-hidden="true">${IC.download}</span>
+        <span class="install-txt grow">安装到桌面</span>
+        <button class="btn primary mini" type="button" data-act="install-app">安装</button>
+        <button class="btn mini resume-drop" type="button" data-act="dismiss-install" aria-label="关闭">${IC.close}</button>
+      </div>`;
+  }
+
+  function openInstallGuide() {
+    const ua = navigator.userAgent || '';
+    const isInApp = /MicroMessenger|QQ\//i.test(ua);
+    const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const step = isInApp
+      ? '点右上角「···」→ 在浏览器中打开 → 添加到主屏幕'
+      : isIOS
+        ? '点底部「分享」图标 →「添加到主屏幕」→「添加」'
+        : '点浏览器菜单 →「添加到主屏幕」或「安装应用」';
+    modalEl.innerHTML = `
+      <div class="sheet">
+        <h3>安装到桌面</h3>
+        <p class="muted" style="margin:8px 0 0">${step}</p>
+        <div style="margin-top:14px">
+          <button class="btn primary block" type="button" data-act="close-modal">知道了</button>
+        </div>
+      </div>`;
+    modalEl.hidden = false;
+    document.body.classList.add('modal-open');
+  }
+
+  function refreshInstallUI() {
+    const h = location.hash || '#/';
+    if (h === '#/' || h === '') renderHome();
+    else if (h === '#/settings') renderSettings();
+  }
+
   function resumeCardHtml() {
     const live = session && !session.finished ? session : null;
     const rs = pendingRestore || live;
@@ -865,6 +919,7 @@
 
     appEl.innerHTML = `
       ${resumeCardHtml()}
+      ${installCardHtml()}
       <div class="card track-row">
         <span class="track-label">专业组</span>
         <div class="seg compact">
@@ -1586,6 +1641,11 @@
     const doneCount = Object.keys(state.history).length;
     appEl.innerHTML = `
       <div class="card">
+        ${canShowInstall() ? `
+        <div class="setting row">
+          <div class="grow"><div class="setting-title">安装到桌面</div></div>
+          <button class="btn primary mini" type="button" data-act="install-app">安装</button>
+        </div>` : ''}
         <div class="setting">
           <div class="setting-title" style="margin-bottom:8px">外观主题</div>
           <div class="seg">
@@ -1917,6 +1977,26 @@
 
     if (act === 'set-track') {
       state.track = el.dataset.track;
+      saveState();
+      return renderHome();
+    }
+    if (act === 'install-app') {
+      if (deferredInstallPrompt) {
+        const ev = deferredInstallPrompt;
+        deferredInstallPrompt = null;
+        ev.prompt();
+        const choice = await ev.userChoice.catch(() => null);
+        if (choice?.outcome === 'accepted') {
+          pwaInstalled = true;
+          toast('已安装到桌面');
+          refreshInstallUI();
+        }
+        return;
+      }
+      return openInstallGuide();
+    }
+    if (act === 'dismiss-install') {
+      state.prefs.installDismissed = true;
       saveState();
       return renderHome();
     }
@@ -2504,6 +2584,17 @@
   window.addEventListener('pagehide', flushSession);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushSession();
+  });
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    refreshInstallUI();
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    pwaInstalled = true;
+    toast('已安装到桌面');
+    refreshInstallUI();
   });
   if (!window.__SINGLE_FILE__ && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
