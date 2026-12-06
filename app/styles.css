@@ -177,15 +177,16 @@ body.with-tabbar main { padding-bottom: calc(84px + env(safe-area-inset-bottom))
 .seg.compact { flex: 1; padding: 2px; gap: 2px; border-radius: 10px; }
 .seg.compact button { min-height: 32px; font-size: 13px; border-radius: 8px; padding: 0 6px; }
 
-/* compact mode grid (subject page) */
-.card.modes { padding: 12px; }
-.mode-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.mode { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 8px;
-  border: 1px solid var(--line); border-radius: 12px; background: var(--card); cursor: pointer; font-size: 13px; color: var(--text); }
-.mode .ic { font-size: 20px; line-height: 1; }
-.mode em { font-style: normal; font-size: 11px; color: var(--muted); }
+/* compact mode grid (subject page): one row, icon + label side by side */
+.card.modes { padding: 8px; }
+.mode-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mode { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 8px 4px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer; font-size: 14px; color: var(--text); white-space: nowrap; }
+.mode .ic { font-size: 15px; line-height: 1; }
+.mode .t { line-height: 1; }
+.mode em { font-style: normal; font-size: 11px; color: var(--brand); line-height: 1; }
 .mode:active { background: var(--brand-soft); }
-.mode-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.mode-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
 .chip { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 4px 12px; border-radius: 99px;
   border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
 .chip.on { border-color: var(--sel); background: var(--sel-soft); color: var(--sel); font-weight: 600; }
@@ -241,7 +242,6 @@ main { position: relative; }
   .opt.viewed, .sheet-grid .viewed { background: #3a2a10; }
   .legend i.viewed { background: #3a2a10; }
 }
-@media (max-width: 420px) { .mode-grid { grid-template-columns: repeat(2, 1fr); } }
 
 /* skeleton & resume & sheet motion */
 .skel { display: inline-block; vertical-align: middle; border-radius: 6px;

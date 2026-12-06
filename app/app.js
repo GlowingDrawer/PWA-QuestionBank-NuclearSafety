@@ -845,17 +845,16 @@
       <div class="card modes">
         <div class="mode-grid">
           <button class="mode" data-act="start-seq" data-subject="${bank.subject}">
-            <span class="ic">▶</span><span>顺序练习</span>
-            ${subjRecall.idx > 0 ? `<em>续第 ${subjRecall.idx + 1} 题</em>` : `<em>${qs.length} 题</em>`}
+            <span class="ic">▶</span><span class="t">顺序</span>${subjRecall.idx > 0 ? `<em>续 ${subjRecall.idx + 1}</em>` : ''}
           </button>
           <button class="mode" data-act="start-memorize" data-subject="${bank.subject}">
-            <span class="ic">📖</span><span>背题</span><em>看答案浏览</em>
+            <span class="ic">📖</span><span class="t">背题</span>
           </button>
           <button class="mode" data-act="start-rand" data-subject="${bank.subject}">
-            <span class="ic">⇄</span><span>随机刷题</span><em>${bank.subject === 'case' ? '4 案例' : '20 题'}</em>
+            <span class="ic">⇄</span><span class="t">随机</span>
           </button>
           <button class="mode" data-act="start-exam" data-subject="${bank.subject}">
-            <span class="ic">⏱</span><span>模拟考</span><em>${bank.subject === 'case' ? '180 分钟' : '150 分钟'}</em>
+            <span class="ic">⏱</span><span class="t">考试</span>
           </button>
         </div>
         ${wrongCount || favCount || (qs.length - undoneCount) ? `
