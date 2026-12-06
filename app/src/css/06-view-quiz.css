@@ -1,9 +1,9 @@
 /* ==========================================================================
-   Quiz / Question View (rem-scaled reading typography!)
+   Quiz / Question View (Ref 1 Editorial Study-Book Aesthetic · rem-scaled)
    ========================================================================== */
 
 .quiz-card {
-  padding-top: 14px;
+  padding: 16px 16px 18px;
   overflow: hidden;
   position: relative;
 }
@@ -20,30 +20,58 @@
 .q-progress-track i {
   display: block;
   height: 100%;
-  background: var(--brand-2);
+  background: var(--brand);
 }
 
 .q-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
+  gap: 8px;
+  margin-bottom: 12px;
   flex-wrap: wrap;
 }
 
+/* Ref 1 signature: 3.5px Morandi teal vertical accent bar + bold question type */
+.q-type-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.q-type-title::before {
+  content: "";
+  display: inline-block;
+  width: 3.5px;
+  height: 15px;
+  border-radius: 99px;
+  background: var(--brand);
+}
+
+/* Ref 1 signature: bold large current index + muted smaller / total */
 .q-head .num {
   margin-left: auto;
   color: var(--muted);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.q-head .num b {
+  font-size: 18px;
+  font-weight: 750;
+  color: var(--text);
 }
 
 .stem {
   font-size: 1.0625rem;
-  line-height: 1.7;
+  line-height: 1.72;
   font-weight: 500;
-  margin: 6px 0 16px;
+  margin: 6px 0 18px;
   white-space: pre-wrap;
   color: var(--text);
 }
@@ -51,20 +79,21 @@
 .opts {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 11px;
 }
 
+/* Ref 1 signature: crisp pure-white card, 32px soft-gray solid letter circle */
 .opt {
   display: flex;
-  gap: 12px;
-  align-items: flex-start;
+  gap: 13px;
+  align-items: center;
   text-align: left;
-  padding: 13px 14px;
+  padding: 13px 15px;
   border-radius: var(--radius-md);
-  border: 1.5px solid var(--line);
+  border: 1.25px solid var(--line-strong);
   background: var(--card);
   cursor: pointer;
-  min-height: 50px;
+  min-height: 56px;
   font-size: 1rem;
   line-height: 1.55;
 }
@@ -80,17 +109,16 @@
 
 .opt b {
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 0.875rem;
-  font-weight: 650;
-  border: 1.5px solid var(--line-strong);
-  color: var(--text-2);
-  background: var(--card-subtle);
-  margin-top: 1px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  border: 0;
+  color: var(--opt-badge-fg);
+  background: var(--opt-badge-bg);
 }
 
 .opt .opt-txt {
@@ -103,124 +131,150 @@
   font-size: 12px;
   font-weight: 700;
   margin-left: 4px;
-  padding-top: 3px;
 }
 
-.opt.multi b { border-radius: 8px; }
-.opt.dim { opacity: 0.56; }
+.opt.multi b { border-radius: 9px; }
+.opt.dim { opacity: 0.52; }
 
 .opt.sel {
   border-color: var(--sel);
+  border-width: 1.5px;
   background: var(--sel-soft);
 }
 .opt.sel b {
   background: var(--sel);
   color: #fff;
-  border-color: var(--sel);
 }
 
 .opt.right {
   border-color: var(--ok);
+  border-width: 1.5px;
   background: var(--ok-soft);
 }
 .opt.right b {
   background: var(--ok);
   color: #fff;
-  border-color: var(--ok);
 }
 .opt.right .opt-mark { color: var(--ok); }
 
+/* Ref 1 signature wrong state: coral red solid circle + crisp thin coral border on clean white card */
 .opt.wrong {
   border-color: var(--bad);
-  background: var(--bad-soft);
+  border-width: 1.5px;
+  background: var(--card);
 }
 .opt.wrong b {
   background: var(--bad);
   color: #fff;
-  border-color: var(--bad);
 }
 .opt.wrong .opt-mark { color: var(--bad); }
 
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .opt.wrong { background: var(--bad-soft); }
+}
+:root[data-theme="dark"] .opt.wrong { background: var(--bad-soft); }
+
 .opt.missed {
   border-style: dashed;
+  border-width: 1.5px;
   border-color: var(--ok);
   background: var(--ok-soft);
 }
 .opt.missed b {
-  border-color: var(--ok);
+  background: var(--card);
+  border: 1.5px solid var(--ok);
   color: var(--ok);
 }
 .opt.missed .opt-mark { color: var(--ok); }
 
 .opt.viewed {
-  border-color: var(--warn);
+  border-color: var(--warn-badge);
+  border-width: 1.5px;
   background: var(--warn-soft);
 }
 .opt.viewed b {
-  background: var(--warn);
+  background: var(--warn-badge);
   color: #fff;
-  border-color: var(--warn);
 }
-.opt.viewed .opt-mark { color: var(--warn); }
+.opt.viewed .opt-mark { color: var(--warn-text); }
 
 .opt[disabled] { cursor: default; }
 
+/* ==========================================================================
+   Answer & Explanation Block (Ref 1 Editorial Tab + Book Badges)
+   ========================================================================== */
+
 .feedback {
-  margin-top: 16px;
-  border-radius: var(--radius-md);
-  padding: 14px;
-  background: var(--card-subtle);
-  border: 1px solid var(--line);
+  margin-top: 20px;
+  padding-top: 4px;
   font-size: 0.9375rem;
 }
 
 .feedback .verdict {
-  font-weight: 700;
-  font-size: 1rem;
-  margin-bottom: 6px;
+  font-weight: 650;
+  font-size: 0.96875rem;
+  margin: 12px 0 10px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .feedback .verdict.ok { color: var(--ok); }
 .feedback .verdict.bad { color: var(--bad); }
-.feedback .verdict.viewed { color: var(--warn); }
+.feedback .verdict.viewed { color: var(--warn-text); }
 .feedback .verdict.overtime, #timer.overtime { color: var(--warn); }
 
+/* Ref 1 signature: deep teal rounded 【答案】 / 【解析】 book badges */
+.book-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--brand-deep);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  flex: none;
+}
+
+.book-badge.warn {
+  background: var(--warn-badge);
+}
+
+.book-badge-row {
+  margin: 6px 0 8px;
+}
+
 .feedback .src {
-  margin-top: 10px;
-  padding: 8px 12px;
-  border-left: 3px solid var(--brand-2);
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-left: 3px solid var(--brand);
   background: var(--card-subtle);
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 9px 9px 0;
   color: var(--muted);
   font-size: 0.875rem;
   line-height: 1.6;
 }
 
-/* Collapsible explanation */
+/* Ref 1 signature: teal rounded tab sitting directly on horizontal teal rule */
 .explain {
   margin-top: 10px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
-  overflow: hidden;
 }
 
 .explain-head {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   width: 100%;
-  padding: 10px 12px;
+  padding: 0;
   border: 0;
+  border-bottom: 1.5px solid var(--brand-line);
   background: none;
-  color: var(--text);
   cursor: pointer;
-  font-size: 14px;
-  font-weight: 600;
   text-align: left;
 }
 
@@ -228,8 +282,19 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--brand);
+  padding: 6px 14px 5px 12px;
+  border-radius: 10px 10px 0 0;
+  background: var(--brand);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.3;
 }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .explain-head .et { color: #091819; }
+}
+:root[data-theme="dark"] .explain-head .et { color: #091819; }
 
 .explain-head .ec {
   color: var(--muted);
@@ -239,6 +304,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  padding: 0 2px 5px;
 }
 
 .explain-head .ec i {
@@ -247,26 +313,35 @@
 }
 
 .explain-body {
-  padding: 0 12px 12px;
-  font-size: 0.9375rem;
-  line-height: 1.68;
+  padding: 10px 2px 4px;
+  font-size: 0.96875rem;
+  line-height: 1.75;
   color: var(--text-2);
+}
+
+.explain-text {
   white-space: pre-wrap;
 }
 
 .explain-body .src { margin-top: 10px; }
 
+.explain.collapsed .book-badge-row,
+.explain.collapsed .explain-body .src {
+  display: none;
+}
+
 .explain.collapsed .explain-body {
+  padding: 8px 2px 2px;
+}
+
+.explain.collapsed .explain-text {
   display: block;
-  padding-bottom: 10px;
-  max-height: 1.8em;
+  max-height: 1.75em;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--muted);
 }
-
-.explain.collapsed .explain-body .src { display: none; }
 
 /* Case study */
 .scenario {
@@ -300,7 +375,6 @@ textarea {
   resize: vertical;
   font-size: 0.95rem;
   line-height: 1.6;
-  transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease);
 }
 textarea:focus {
   outline: none;
@@ -357,7 +431,7 @@ textarea:focus {
 }
 
 /* ==========================================================================
-   Quiz Bottom Action Bar & Floating Answer-Card FAB
+   Quiz Bottom Action Bar (Ref 1 Vertical Light Tools + Pill Buttons) & FAB
    ========================================================================== */
 
 .bottombar {
@@ -368,7 +442,7 @@ textarea:focus {
   z-index: 12;
   background: var(--card);
   border-top: 1px solid var(--line);
-  padding: 8px 14px calc(8px + env(safe-area-inset-bottom));
+  padding: 7px 14px calc(7px + env(safe-area-inset-bottom));
 }
 
 .bottombar .inner {
@@ -379,30 +453,76 @@ textarea:focus {
   align-items: center;
 }
 
-.bottombar .btn { flex: 1; }
-
-.bottombar .icon {
-  flex: 0 0 46px;
-  padding: 0;
-  min-height: 44px;
+.bar-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
 }
 
-.bottombar .icon.on {
-  color: var(--warn);
-  border-color: var(--warn);
-  background: var(--warn-soft);
+.bar-tool {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 46px;
+  height: 44px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.1;
 }
 
-.bottombar .icon.flag-btn.on {
+.bar-tool:hover { background: var(--card-subtle); }
+.bar-tool:active { background: var(--line); }
+
+.bar-tool.on {
+  color: var(--warn-badge);
+  font-weight: 600;
+}
+
+.bar-tool.flag-btn.on {
   color: var(--flag);
-  border-color: var(--flag);
-  background: var(--flag-soft);
+  font-weight: 600;
+}
+
+.bar-actions {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.bar-actions .btn {
+  flex: 1;
+  max-width: 148px;
+  min-height: 40px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 14.5px;
+}
+
+.bar-actions .btn.pill-outline {
+  background: var(--card);
+  border: 1.25px solid var(--brand);
+  color: var(--brand-2);
+  font-weight: 600;
+}
+.bar-actions .btn.pill-outline:hover {
+  background: var(--brand-soft);
 }
 
 .fab {
   position: fixed;
   right: max(14px, calc(50vw - 380px + 14px));
-  bottom: calc(76px + env(safe-area-inset-bottom));
+  bottom: calc(74px + env(safe-area-inset-bottom));
   z-index: 13;
   display: flex;
   flex-direction: column;
@@ -416,14 +536,14 @@ textarea:focus {
   box-shadow: var(--shadow-fab);
   cursor: pointer;
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 650;
   transition: transform 0.08s ease;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .fab { color: #071915; }
+  :root:not([data-theme="light"]) .fab { color: #091819; }
 }
-:root[data-theme="dark"] .fab { color: #071915; }
+:root[data-theme="dark"] .fab { color: #091819; }
 
 .fab span { font-variant-numeric: tabular-nums; }
 .fab.flagged { background: var(--flag); color: #fff; }

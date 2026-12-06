@@ -56,6 +56,7 @@ document.addEventListener('click', async e => {
     saveSessionSoon();
     el.classList.toggle('on', flagged);
     el.setAttribute('aria-pressed', String(flagged));
+    el.innerHTML = `${IC.flag}<span>${flagged ? '已标' : '标旗'}</span>`;
     const fab = $('.fab', appEl);
     if (fab) fab.classList.toggle('flagged', flagged);
     return;
@@ -431,7 +432,7 @@ document.addEventListener('click', async e => {
     el.setAttribute('aria-pressed', String(isFav));
     el.setAttribute('aria-label', isFav ? '取消收藏' : '收藏');
     el.setAttribute('title', isFav ? '取消收藏' : '收藏');
-    el.innerHTML = isFav ? IC.starFill : IC.star;
+    el.innerHTML = `${isFav ? IC.starFill : IC.star}<span>${isFav ? '已藏' : '收藏'}</span>`;
     return;
   }
   if (act === 'confirm-finish') return confirmFinishModal();

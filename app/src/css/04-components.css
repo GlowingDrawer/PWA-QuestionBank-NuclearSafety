@@ -21,7 +21,7 @@
 
 .btn:hover {
   background: var(--card-subtle);
-  border-color: var(--muted);
+  border-color: var(--brand-line);
 }
 
 .btn:active {
@@ -36,9 +36,9 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .btn.primary { color: #071915; }
+  :root:not([data-theme="light"]) .btn.primary { color: #091819; }
 }
-:root[data-theme="dark"] .btn.primary { color: #071915; }
+:root[data-theme="dark"] .btn.primary { color: #091819; }
 
 .btn.primary:hover {
   background: var(--brand-hover);
@@ -48,19 +48,20 @@
 .btn.soft {
   background: var(--brand-soft);
   border-color: transparent;
-  color: var(--brand);
+  color: var(--brand-2);
   font-weight: 600;
 }
 .btn.soft:hover {
-  border-color: var(--brand);
+  border-color: var(--brand-line);
 }
 
 .btn.danger {
-  color: var(--bad);
-  border-color: var(--bad-soft);
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+  border-color: transparent;
+  font-weight: 500;
 }
 .btn.danger:hover {
-  background: var(--bad-soft);
   border-color: var(--bad);
 }
 
@@ -78,7 +79,7 @@
 
 .btn.mini {
   min-height: 34px;
-  padding: 4px 12px;
+  padding: 4px 13px;
   font-size: 13px;
   border-radius: 10px;
 }
@@ -90,7 +91,7 @@
 
 .seg {
   display: flex;
-  background: var(--card-subtle);
+  background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 3px;
@@ -115,7 +116,7 @@
 
 .seg button.on {
   background: var(--card);
-  color: var(--brand);
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  color: var(--brand-2);
+  font-weight: 650;
+  box-shadow: 0 1px 3px rgba(34, 72, 72, 0.08);
 }

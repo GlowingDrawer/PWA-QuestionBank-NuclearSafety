@@ -55,10 +55,10 @@ function renderHome() {
         ? `${qs.filter(q => q.type === 'single').length} 单选 · ${qs.filter(q => q.type === 'multi').length} 多选`
         : `${s.types?.single || 0} 单选 · ${s.types?.multi || 0} 多选`);
     const statsHtml = qs
-      ? `<span>已练 <b>${done}</b> / ${qs.length}</span>
-         <span>正确率 <b>${done ? acc + '%' : '-'}</b></span>`
-      : `<span class="skel" style="width:110px;height:12px"></span>
-         <span class="skel" style="width:80px;height:12px"></span>`;
+      ? `<span class="done-wrap"><span class="done-box">${done}</span><span class="done-sub">已练 / ${qs.length} 题</span></span>
+         <span class="acc-wrap">正确率 <b>${done ? acc + '%' : '-'}</b></span>`
+      : `<span class="skel" style="width:110px;height:20px"></span>
+         <span class="skel" style="width:80px;height:14px"></span>`;
     const barHtml = qs
       ? `<div class="bar"><i style="width:${pct}%"></i></div>`
       : `<div class="skel" style="display:block;height:6px;margin-top:10px;border-radius:99px"></div>`;
@@ -193,7 +193,7 @@ function renderSubject(bank) {
 
   appEl.innerHTML = `
     <div class="card modes">
-      <div class="exam-spec-bar">${IC.info}<span>2024 大纲：${examDesc}</span></div>
+      <div class="exam-spec-bar"><span class="spec-badge" aria-hidden="true">!</span><span>2024 大纲：${examDesc}</span></div>
       <div class="mode-grid">
         <button class="mode" type="button" data-act="start-seq" data-subject="${bank.subject}">
           <span class="ic">${IC.play}</span><span class="t">顺序</span>${subjRecall.idx > 0 ? `<em>续 ${subjRecall.idx + 1}</em>` : ''}
@@ -212,12 +212,12 @@ function renderSubject(bank) {
       <div class="mode-chips">
         ${wrongCount ? `<button class="chip bad" type="button" data-act="start-sub-wrong" data-subject="${bank.subject}">✗ 错题重练 ${wrongCount}</button>` : ''}
         ${favCount ? `<button class="chip warn" type="button" data-act="start-sub-fav" data-subject="${bank.subject}">★ 收藏练习 ${favCount}</button>` : ''}
-        ${qs.length - undoneCount ? `<button class="chip" type="button" data-act="restart-scope" data-subject="${bank.subject}">↺ 重新练习本科</button>` : ''}
+        ${qs.length - undoneCount ? `<button class="chip bad" type="button" data-act="restart-scope" data-subject="${bank.subject}">↺ 重新练习本科</button>` : ''}
       </div>` : ''}
     </div>
 
     ${groups.length ? `
-      <div class="part-title"><span>按章练习</span><span>共 ${groups.length} 章 · ${qs.length} 题</span></div>
+      <div class="part-title"><span><i class="part-dot" aria-hidden="true"></i>按章练习</span><span>共 ${groups.length} 章 · ${qs.length} 题</span></div>
       <div class="chapter-group">
         ${groups.map(g => {
           const pct = g.count ? Math.round((g.done / g.count) * 100) : 0;

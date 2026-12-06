@@ -1,14 +1,20 @@
-// 解析收纳（规格 §8.1）：标题行可点，收起时保留一行预览；折叠选择全局记忆；背题不折叠
+// 解析收纳（规格 §8.1）：教辅页签头可点，答案区常驻，解析正文收起时保留一行预览；背题不折叠
 function renderExplain(html, opts = {}) {
   const title = opts.title || '解析';
+  const tabLabel = opts.tabLabel || (title === '解析' ? '答案解析' : title);
+  const verdictHtml = opts.verdictHtml || '';
   const collapsed = !session.memorize && !!state.prefs.explainCollapsed;
   return `
     <div class="explain${collapsed ? ' collapsed' : ''}">
       <button class="explain-head" type="button" data-act="toggle-explain" aria-expanded="${!collapsed}">
-        <span class="et">${IC.bulb}${esc(title)}</span>
+        <span class="et">${IC.bulb}${esc(tabLabel)}</span>
         <span class="ec">${collapsed ? '展开' : '收起'} <i>${collapsed ? '⌄' : '⌃'}</i></span>
       </button>
-      <div class="explain-body">${html}</div>
+      ${verdictHtml}
+      <div class="explain-body">
+        <div class="book-badge-row"><span class="book-badge">【${esc(title)}】</span></div>
+        <div class="explain-text">${html}</div>
+      </div>
     </div>`;
 }
 
@@ -62,29 +68,28 @@ function renderQuiz(animDir = '', justRevealed = false) {
     const viewed = !!session.viewed[q.id];
     const ok = revealed && !viewed && isCorrect(q, sel);
     const tags = [
-      `<span class="tag">${TYPE_LABELS[q.type]}</span>`,
+      `<span class="q-type-title">${TYPE_LABELS[q.type]}</span>`,
       q.origin === 'official'
         ? '<span class="tag official">官方样题</span>'
         : (q.track ? `<span class="tag ${q.track}">${TRACK_LABELS[q.track]}</span>` : ''),
       q.knowledge_point ? `<span class="muted">${esc(q.knowledge_point)}</span>` : '',
     ].filter(Boolean).join('');
     const verdict = viewed
-      ? '<div class="verdict viewed">已看答案（不计对错）· 正确答案：' + esc(q.answer) + '</div>'
-      : `<div class="verdict ${ok ? 'ok' : 'bad'}">${sel ? (ok ? '✓ 回答正确' : `✗ 回答错误（你的答案：${esc(sel)}）`) : '未作答'} · 正确答案：${esc(q.answer)}</div>`;
+      ? `<div class="verdict viewed"><span class="book-badge warn">【答案】</span><span>已看答案（不计对错）· 正确答案：${esc(q.answer)}</span></div>`
+      : `<div class="verdict ${ok ? 'ok' : 'bad'}"><span class="book-badge">【答案】</span><span>${sel ? (ok ? '✓ 回答正确' : `✗ 回答错误（你的答案：${esc(sel)}）`) : '未作答'} · 正确答案：${esc(q.answer)}</span></div>`;
 
     bodyHtml = `
       <div class="card quiz-card">
         ${progressTrack}
-        <div class="q-head">${tags}<span class="num">${session.idx + 1} / ${total}</span></div>
+        <div class="q-head">${tags}<span class="num"><b>${session.idx + 1}</b> / ${total}</span></div>
         <div class="stem">${esc(q.stem)}</div>
         ${renderChoiceOptions(q, sel, revealed, null, viewed)}
         ${!revealed && q.type === 'multi' && session.mode === 'practice' ? `
           <button class="btn primary block" type="button" style="margin-top:14px" data-act="submit-multi"${sel.length ? '' : ' disabled'}>确认答案</button>` : ''}
         ${revealed ? `
           <div class="feedback${justRevealed ? ' anim-in' : ''}">
-            ${verdict}
-            ${renderExplain(`${esc(q.explanation || '暂无解析')}${state.prefs.showSource && q.source_quote ? `<div class="src">教材原说明：${esc(q.source_quote)}${q.pages?.length ? `（P${q.pages[0]}-${q.pages[1]}）` : ''}</div>` : ''}`)}
-            ${isWrong ? `<div style="margin-top:10px"><button class="btn mini" type="button" data-act="remove-wrong" data-id="${esc(q.id)}">移出错题本</button></div>` : ''}
+            ${renderExplain(`${esc(q.explanation || '暂无解析')}${state.prefs.showSource && q.source_quote ? `<div class="src">教材原说明：${esc(q.source_quote)}${q.pages?.length ? `（P${q.pages[0]}-${q.pages[1]}）` : ''}</div>` : ''}`, { verdictHtml: verdict })}
+            ${isWrong ? `<div style="margin-top:12px"><button class="btn mini soft" type="button" data-act="remove-wrong" data-id="${esc(q.id)}">移出错题本</button></div>` : ''}
           </div>` : ''}
       </div>`;
   }
@@ -131,10 +136,14 @@ function renderQuiz(animDir = '', justRevealed = false) {
     </button>
     <div class="bottombar">
       <div class="inner">
-        <button class="btn" type="button" data-act="prev"${session.idx === 0 ? ' disabled' : ''}>上一题</button>
-        ${inExam ? `<button class="btn icon flag-btn${isFlagged ? ' on' : ''}" type="button" data-act="toggle-flag" aria-label="标记待检查" aria-pressed="${isFlagged}" title="标记待检查">${IC.flag}</button>` : ''}
-        <button class="btn icon${isFav ? ' on' : ''}" type="button" data-act="toggle-fav" aria-label="${isFav ? '取消收藏' : '收藏'}" aria-pressed="${isFav}" title="${isFav ? '取消收藏' : '收藏'}">${isFav ? IC.starFill : IC.star}</button>
-        ${primary}
+        <div class="bar-tools">
+          ${inExam ? `<button class="bar-tool flag-btn${isFlagged ? ' on' : ''}" type="button" data-act="toggle-flag" aria-label="标记待检查" aria-pressed="${isFlagged}" title="标记待检查">${IC.flag}<span>${isFlagged ? '已标' : '标旗'}</span></button>` : ''}
+          <button class="bar-tool${isFav ? ' on' : ''}" type="button" data-act="toggle-fav" aria-label="${isFav ? '取消收藏' : '收藏'}" aria-pressed="${isFav}" title="${isFav ? '取消收藏' : '收藏'}">${isFav ? IC.starFill : IC.star}<span>${isFav ? '已藏' : '收藏'}</span></button>
+        </div>
+        <div class="bar-actions">
+          <button class="btn pill-outline" type="button" data-act="prev"${session.idx === 0 ? ' disabled' : ''}>上一题</button>
+          ${primary}
+        </div>
       </div>
     </div>`;
   if (animDir) {
@@ -161,16 +170,16 @@ function renderMemorizeBody(q, progressTrack = '') {
       ${progressTrack}
       <div class="q-head">
         <span class="tag">背题</span>
-        <span class="tag">${TYPE_LABELS[q.type]}</span>
+        <span class="q-type-title">${TYPE_LABELS[q.type]}</span>
         ${q.origin === 'official' ? '<span class="tag official">官方样题</span>' : (q.track ? `<span class="tag ${q.track}">${TRACK_LABELS[q.track]}</span>` : '')}
-        <span class="num">${session.idx + 1} / ${session.questions.length}</span>
+        <span class="num"><b>${session.idx + 1}</b> / ${session.questions.length}</span>
       </div>
       <div class="stem">${esc(q.stem)}</div>
       <div class="opts">${opts}</div>
       <div class="feedback">
-        <div class="verdict ok">正确答案：${esc(q.answer)}</div>
-        <div>${esc(answerText)}</div>
-        ${renderExplain(esc(q.explanation || '暂无解析') + (state.prefs.showSource && q.source_quote ? `<div class="src">教材原说明：${esc(q.source_quote)}${q.pages?.length ? `（P${q.pages[0]}-${q.pages[1]}）` : ''}</div>` : ''))}
+        ${renderExplain(esc(q.explanation || '暂无解析') + (state.prefs.showSource && q.source_quote ? `<div class="src">教材原说明：${esc(q.source_quote)}${q.pages?.length ? `（P${q.pages[0]}-${q.pages[1]}）` : ''}</div>` : ''), {
+          verdictHtml: `<div class="verdict ok"><span class="book-badge">【答案】</span><span>正确答案：${esc(q.answer)}</span></div><div style="margin-bottom:6px;color:var(--text-2)">${esc(answerText)}</div>`,
+        })}
       </div>
       <div class="grid2" style="margin-top:12px">
         <button class="btn" type="button" data-act="memorize-mark" data-ok="0">没记住（入错题本）</button>
@@ -218,8 +227,9 @@ function renderCaseBody(q, allRevealed, progressTrack = '') {
             <button class="btn primary block" style="margin-top:10px" data-act="submit-case-multi" data-sub="${si}"${sel.length ? '' : ' disabled'}>确认本题答案</button>` : ''}
           ${subRevealed ? `
             <div class="feedback">
-              <div class="verdict ${ok ? 'ok' : 'bad'}">${sel ? (ok ? '✓ 回答正确' : `✗ 回答错误（你的答案：${esc(sel)}）`) : '未作答'} · 正确答案：${esc(sub.answer)}</div>
-              ${sub.explanation ? renderExplain(esc(sub.explanation)) : ''}
+              ${sub.explanation
+                ? renderExplain(esc(sub.explanation), { verdictHtml: `<div class="verdict ${ok ? 'ok' : 'bad'}"><span class="book-badge">【答案】</span><span>${sel ? (ok ? '✓ 回答正确' : `✗ 回答错误（你的答案：${esc(sel)}）`) : '未作答'} · 正确答案：${esc(sub.answer)}</span></div>` })
+                : `<div class="verdict ${ok ? 'ok' : 'bad'}"><span class="book-badge">【答案】</span><span>${sel ? (ok ? '✓ 回答正确' : `✗ 回答错误（你的答案：${esc(sel)}）`) : '未作答'} · 正确答案：${esc(sub.answer)}</span></div>`}
             </div>` : ''}
         </div>`;
     }
@@ -229,9 +239,9 @@ function renderCaseBody(q, allRevealed, progressTrack = '') {
     <div class="card quiz-card">
       ${progressTrack}
       <div class="q-head">
-        <span class="tag">案例分析</span>
+        <span class="q-type-title">案例分析</span>
         ${q.origin === 'official' ? '<span class="tag official">官方样题</span>' : (q.track ? `<span class="tag ${q.track}">${TRACK_LABELS[q.track]}</span>` : '')}
-        <span class="num">${session.idx + 1} / ${session.questions.length}</span>
+        <span class="num"><b>${session.idx + 1}</b> / ${session.questions.length}</span>
       </div>
       <h2>${esc(q.title || '案例背景')}</h2>
       <div class="scenario${collapsed ? ' collapsed' : ''}">${esc(q.scenario)}</div>

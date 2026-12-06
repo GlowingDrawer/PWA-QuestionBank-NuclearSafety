@@ -1,156 +1,190 @@
 /* ==========================================================================
-   注册核安全工程师题库 · Design System
+   注册核安全工程师题库 · Morandi Teal Design System (Eye-care Editorial)
    Light / Dark semantic tokens · rem-scalable reading typography · A11y
    ========================================================================== */
 
 :root {
   color-scheme: light dark;
-  --bg: #f2f5f4;
+  --bg: #f3f8f8;
   --card: #ffffff;
-  --card-subtle: #f6f9f8;
-  --glass: rgba(255, 255, 255, 0.88);
-  --text: #162220;
-  --text-2: #364744;
-  --muted: #647470;
-  --line: #e2e8e6;
-  --line-strong: #cdd7d4;
+  --card-subtle: #f5f9f9;
+  --text: #1f2e2e;
+  --text-2: #435757;
+  --muted: #7b8e8e;
+  --line: #e6efef;
+  --line-strong: #d3e1e1;
 
-  --brand: #0f5c4d;
-  --brand-2: #147a66;
-  --brand-hover: #0c4d40;
-  --brand-soft: #e4f3ef;
-  --brand-ring: rgba(15, 92, 77, 0.24);
-  --topbar-bg: linear-gradient(135deg, #0d5647 0%, #126d5b 100%);
+  /* Morandi Teal Brand */
+  --brand: #53a09e;
+  --brand-2: #438f8d;
+  --brand-deep: #0e9384;
+  --brand-hover: #448d8b;
+  --brand-soft: #eaf5f4;
+  --brand-line: #9ad0ce;
+  --brand-ring: rgba(83, 160, 158, 0.25);
 
-  --ok: #15803d;
-  --ok-soft: #e6f6ec;
-  --bad: #c93636;
-  --bad-soft: #fdecec;
-  --warn: #b77409;
-  --warn-soft: #fef4e2;
-  --sel: #2563eb;
-  --sel-soft: #e8f0fe;
-  --flag: #7c3aed;
-  --flag-soft: #f3ecfe;
+  /* Crisp Light Topbar */
+  --topbar-bg: #ffffff;
+  --topbar-fg: #1f2e2e;
+  --topbar-line: #e6efef;
+
+  /* Semantic Colors */
+  --ok: #13967d;
+  --ok-soft: #eaf7f4;
+  --bad: #e25d52;
+  --bad-soft: #fef1f0;
+  --danger-bg: #fef0f0;
+  --danger-fg: #d9534f;
+  --warn: #c77b18;
+  --warn-soft: #fff6ea;
+  --warn-badge: #f2993a;
+  --warn-text: #a8641f;
+  --sel: #4f9d9b;
+  --sel-soft: #edf7f7;
+  --flag: #7c52d6;
+  --flag-soft: #f3effe;
   --mark-bg: #fde68a;
   --mark-text: #1c1917;
 
+  /* Unselected option letter circle */
+  --opt-badge-bg: #eff4f4;
+  --opt-badge-fg: #2c3e3e;
+
   /* Subject badge tints */
-  --subj-law-bg: #e4f3ef;
-  --subj-law-fg: #0f5c4d;
-  --subj-general-bg: #e8eefc;
-  --subj-general-fg: #2c56b8;
-  --subj-practice-bg: #fef3de;
-  --subj-practice-fg: #a86209;
-  --subj-case-bg: #fce8f0;
-  --subj-case-fg: #b32d64;
+  --subj-law-bg: #e8f5f4;
+  --subj-law-fg: #3b8987;
+  --subj-general-bg: #eaf1fc;
+  --subj-general-fg: #3e6bc2;
+  --subj-practice-bg: #fff4e5;
+  --subj-practice-fg: #c27816;
+  --subj-case-bg: #fceef3;
+  --subj-case-fg: #bf4272;
 
   --radius: 16px;
   --radius-md: 12px;
   --radius-sm: 9px;
-  --shadow: 0 1px 2px rgba(15, 38, 32, 0.04), 0 4px 16px rgba(15, 38, 32, 0.045);
-  --shadow-hover: 0 2px 6px rgba(15, 38, 32, 0.06), 0 10px 26px rgba(15, 38, 32, 0.08);
-  --shadow-fab: 0 6px 20px rgba(15, 92, 77, 0.32), 0 2px 6px rgba(0, 0, 0, 0.12);
-  --top-h: 54px;
+  --shadow: 0 1px 2px rgba(34, 72, 72, 0.03), 0 4px 14px rgba(34, 72, 72, 0.045);
+  --shadow-fab: 0 5px 16px rgba(67, 143, 141, 0.34), 0 2px 5px rgba(0, 0, 0, 0.08);
+  --top-h: 52px;
   --max-w: 760px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
   font-size: 16px;
 }
 
-/* Dark theme: follows system unless explicitly forced to light */
+/* Dark theme: cohesive low-saturation deep slate-teal */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0d1312;
-    --card: #151e1c;
-    --card-subtle: #1b2624;
-    --glass: rgba(21, 30, 28, 0.88);
-    --text: #e8f0ee;
-    --text-2: #c5d3cf;
-    --muted: #90a39e;
-    --line: #25322f;
-    --line-strong: #344541;
+    --bg: #0f1617;
+    --card: #172123;
+    --card-subtle: #1d2a2d;
+    --text: #e6f0f0;
+    --text-2: #bfd0d0;
+    --muted: #8aa0a0;
+    --line: #253538;
+    --line-strong: #33474b;
 
-    --brand: #3bc4a2;
-    --brand-2: #52d4b4;
-    --brand-hover: #2fb090;
-    --brand-soft: #16302a;
-    --brand-ring: rgba(59, 196, 162, 0.32);
-    --topbar-bg: #121d1a;
+    --brand: #5ac0bd;
+    --brand-2: #48aea9;
+    --brand-deep: #15a08c;
+    --brand-hover: #47aba8;
+    --brand-soft: #1a3234;
+    --brand-line: #346f6e;
+    --brand-ring: rgba(90, 192, 189, 0.32);
 
-    --ok: #4ade80;
-    --ok-soft: #132d21;
-    --bad: #f87171;
-    --bad-soft: #36191b;
-    --warn: #f5b041;
-    --warn-soft: #352711;
-    --sel: #6ca0f6;
-    --sel-soft: #1a2942;
-    --flag: #c084fc;
-    --flag-soft: #2c1e42;
+    --topbar-bg: #141d1f;
+    --topbar-fg: #e6f0f0;
+    --topbar-line: #243336;
+
+    --ok: #3ccca5;
+    --ok-soft: #142f2a;
+    --bad: #f07167;
+    --bad-soft: #351c1c;
+    --danger-bg: #361c1d;
+    --danger-fg: #f3847b;
+    --warn: #f2a94b;
+    --warn-soft: #2a2117;
+    --warn-badge: #e69538;
+    --warn-text: #f0c48d;
+    --sel: #5ac0bd;
+    --sel-soft: #1a3335;
+    --flag: #b991f8;
+    --flag-soft: #2b2042;
     --mark-bg: rgba(250, 204, 21, 0.28);
     --mark-text: #fef08a;
 
-    --subj-law-bg: #16302a;
-    --subj-law-fg: #52d4b4;
-    --subj-general-bg: #1a2942;
-    --subj-general-fg: #8ab4f8;
-    --subj-practice-bg: #352711;
-    --subj-practice-fg: #f3bd63;
-    --subj-case-bg: #381a2a;
-    --subj-case-fg: #f48fb1;
+    --opt-badge-bg: #233336;
+    --opt-badge-fg: #d7e6e6;
 
-    --shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 4px 16px rgba(0, 0, 0, 0.26);
-    --shadow-hover: 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 28px rgba(0, 0, 0, 0.38);
-    --shadow-fab: 0 8px 24px rgba(0, 0, 0, 0.45);
+    --subj-law-bg: #1a3234;
+    --subj-law-fg: #66cbc8;
+    --subj-general-bg: #1b2a42;
+    --subj-general-fg: #8bb4f6;
+    --subj-practice-bg: #322616;
+    --subj-practice-fg: #f2bc68;
+    --subj-case-bg: #371e2b;
+    --subj-case-fg: #f296b8;
+
+    --shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 4px 16px rgba(0, 0, 0, 0.28);
+    --shadow-fab: 0 8px 22px rgba(0, 0, 0, 0.45);
   }
 }
 
 /* Explicit manual dark override */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0d1312;
-  --card: #151e1c;
-  --card-subtle: #1b2624;
-  --glass: rgba(21, 30, 28, 0.88);
-  --text: #e8f0ee;
-  --text-2: #c5d3cf;
-  --muted: #90a39e;
-  --line: #25322f;
-  --line-strong: #344541;
+  --bg: #0f1617;
+  --card: #172123;
+  --card-subtle: #1d2a2d;
+  --text: #e6f0f0;
+  --text-2: #bfd0d0;
+  --muted: #8aa0a0;
+  --line: #253538;
+  --line-strong: #33474b;
 
-  --brand: #3bc4a2;
-  --brand-2: #52d4b4;
-  --brand-hover: #2fb090;
-  --brand-soft: #16302a;
-  --brand-ring: rgba(59, 196, 162, 0.32);
-  --topbar-bg: #121d1a;
+  --brand: #5ac0bd;
+  --brand-2: #48aea9;
+  --brand-deep: #15a08c;
+  --brand-hover: #47aba8;
+  --brand-soft: #1a3234;
+  --brand-line: #346f6e;
+  --brand-ring: rgba(90, 192, 189, 0.32);
 
-  --ok: #4ade80;
-  --ok-soft: #132d21;
-  --bad: #f87171;
-  --bad-soft: #36191b;
-  --warn: #f5b041;
-  --warn-soft: #352711;
-  --sel: #6ca0f6;
-  --sel-soft: #1a2942;
-  --flag: #c084fc;
-  --flag-soft: #2c1e42;
+  --topbar-bg: #141d1f;
+  --topbar-fg: #e6f0f0;
+  --topbar-line: #243336;
+
+  --ok: #3ccca5;
+  --ok-soft: #142f2a;
+  --bad: #f07167;
+  --bad-soft: #351c1c;
+  --danger-bg: #361c1d;
+  --danger-fg: #f3847b;
+  --warn: #f2a94b;
+  --warn-soft: #2a2117;
+  --warn-badge: #e69538;
+  --warn-text: #f0c48d;
+  --sel: #5ac0bd;
+  --sel-soft: #1a3335;
+  --flag: #b991f8;
+  --flag-soft: #2b2042;
   --mark-bg: rgba(250, 204, 21, 0.28);
   --mark-text: #fef08a;
 
-  --subj-law-bg: #16302a;
-  --subj-law-fg: #52d4b4;
-  --subj-general-bg: #1a2942;
-  --subj-general-fg: #8ab4f8;
-  --subj-practice-bg: #352711;
-  --subj-practice-fg: #f3bd63;
-  --subj-case-bg: #381a2a;
-  --subj-case-fg: #f48fb1;
+  --opt-badge-bg: #233336;
+  --opt-badge-fg: #d7e6e6;
 
-  --shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 4px 16px rgba(0, 0, 0, 0.26);
-  --shadow-hover: 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 28px rgba(0, 0, 0, 0.38);
-  --shadow-fab: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --subj-law-bg: #1a3234;
+  --subj-law-fg: #66cbc8;
+  --subj-general-bg: #1b2a42;
+  --subj-general-fg: #8bb4f6;
+  --subj-practice-bg: #322616;
+  --subj-practice-fg: #f2bc68;
+  --subj-case-bg: #371e2b;
+  --subj-case-fg: #f296b8;
+
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 4px 16px rgba(0, 0, 0, 0.28);
+  --shadow-fab: 0 8px 22px rgba(0, 0, 0, 0.45);
 }
 
 :root[data-theme="light"] {
