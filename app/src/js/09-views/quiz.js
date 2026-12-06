@@ -115,10 +115,13 @@ function renderQuiz(animDir = '', justRevealed = false) {
     primary = `<button class="btn primary" type="button" data-act="view-answer"${q.type === 'case' ? ' disabled' : ''}>查看答案</button>`;
   }
 
-  const answeredCount = session.questions.filter(x => {
-    const a = session.answers[x.id];
-    return x.type === 'case' ? (a && Object.keys(a).length > 0) : !!a;
-  }).length;
+  const answeredCount = session.questions.filter(x => isQuestionAnswered(x)).length;
+  if (sheetTopBtn) {
+    sheetTopBtn.hidden = false;
+    sheetTopBtn.classList.toggle('flagged', isFlagged);
+    const sp = $('span', sheetTopBtn);
+    if (sp) sp.textContent = `${answeredCount}/${total}`;
+  }
 
   appEl.innerHTML = `
     ${bodyHtml}
@@ -130,10 +133,6 @@ function renderQuiz(animDir = '', justRevealed = false) {
       <span><kbd>S</kbd>收藏</span>
       ${inExam ? '<span><kbd>F</kbd>标旗</span>' : ''}
     </div>
-    <button class="fab${isFlagged ? ' flagged' : ''}" type="button" data-act="open-sheet" aria-label="答题卡">
-      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/></svg>
-      <span>${answeredCount}/${total}</span>
-    </button>
     <div class="bottombar">
       <div class="inner">
         <div class="bar-tools">
@@ -211,7 +210,8 @@ function renderCaseBody(q, allRevealed, progressTrack = '') {
                 ${kps.map((kp, ki) => {
                   const ck = `${subKey}_${ki}`;
                   return `<label class="kp"><input type="checkbox" data-act="kp-check" data-key="${esc(ck)}"${session.caseChecks[ck] ? ' checked' : ''}><span>${esc(kp)}</span></label>`;
-                }).join('')}` : ''}
+                }).join('')}` : `
+                <label class="kp" style="margin-top:8px"><input type="checkbox" data-act="kp-check" data-key="${esc(subKey)}_self"${session.caseChecks[`${subKey}_self`] ? ' checked' : ''}><span>本题自评已答对</span></label>`}
               ${sub.explanation ? renderExplain(esc(sub.explanation), { title: '解析' }) : ''}
             </div>`}
         </div>`;

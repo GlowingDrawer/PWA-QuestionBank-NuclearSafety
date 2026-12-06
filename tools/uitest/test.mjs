@@ -83,18 +83,18 @@ let examSeed = null;
   examSeed = d.window.localStorage.getItem(SESSION_KEY);
   ok('T2 session persisted (exam)', saved(d)?.mode === 'exam' && Object.keys(saved(d).answers).length === 1);
 
-  click(d, '#menuBtn');                       // leave quiz -> guard
+  click(d, '#backBtn');                       // leave quiz -> guard
   await wait(30);
   ok('T3 exit confirm shown', doc(d).getElementById('modal').hidden === false &&
     doc(d).getElementById('modal').textContent.includes('退出模拟考'));
   click(d, '[data-act="close-modal"]');       // cancel stays
   await wait(30);
   ok('T3 cancel keeps quiz', d.window.location.hash === '#/quiz');
-  click(d, '#menuBtn');
+  click(d, '#backBtn');
   await wait(30);
   click(d, '[data-act="confirm-ok"]');        // exit & save
   await wait(80);
-  ok('T3 exited to settings', d.window.location.hash === '#/settings');
+  ok('T3 exited to subject', d.window.location.hash.startsWith('#/subject/'));
   ok('T3 timer stopped outside quiz', doc(d).getElementById('timer').hidden === true);
 
   click(d, '#backBtn');                       // -> home
@@ -244,7 +244,8 @@ let examSeed = null;
   click(d, '[data-act="start-seq"]');
   await wait(80);
   ok('T12 tabbar hidden in quiz', doc(d).getElementById('tabbar').hidden === true);
-  ok('T12 gear visible in quiz', doc(d).getElementById('menuBtn').hidden === false);
+  ok('T12 sheet replaces gear in quiz topbar', doc(d).getElementById('menuBtn').hidden === true &&
+    doc(d).getElementById('sheetTopBtn').hidden === false);
   d.window.close();
 }
 
@@ -432,15 +433,17 @@ let examSeed = null;
   await wait(100);
   ok('T21 exam has next button + top submit', !!doc(d).querySelector('.bottombar [data-act="next"]') &&
     doc(d).getElementById('submitTopBtn').hidden === false);
-  ok('T21 FAB present with counter', !!doc(d).querySelector('.fab') && doc(d).querySelector('.fab').textContent.includes('/'));
+  ok('T21 topbar sheet present with counter & no floating fab', doc(d).getElementById('sheetTopBtn').hidden === false &&
+    doc(d).getElementById('sheetTopBtn').textContent.includes('/') && !doc(d).querySelector('.fab'));
   ok('T21 no old 题卡 button', ![...doc(d).querySelectorAll('.bottombar .btn')].some(b => b.textContent.includes('题卡')));
   click(d, '.opt');
   await wait(60);
-  ok('T21 FAB counter incremented', doc(d).querySelector('.fab span').textContent === '1/100');
+  ok('T21 topbar sheet counter incremented', doc(d).querySelector('#sheetTopBtn span').textContent === '1/100');
   click(d, '[data-act="toggle-flag"]');
   await wait(60);
-  ok('T21 flag toggled (button + fab)', !!doc(d).querySelector('[data-act="toggle-flag"].on') && doc(d).querySelector('.fab').classList.contains('flagged'));
-  click(d, '.fab');
+  ok('T21 flag toggled (button + topbar sheet)', !!doc(d).querySelector('[data-act="toggle-flag"].on') &&
+    doc(d).getElementById('sheetTopBtn').classList.contains('flagged'));
+  click(d, '#sheetTopBtn');
   await wait(60);
   const sheet = doc(d).getElementById('modal');
   ok('T21 sheet legend for exam', sheet.textContent.includes('已答') && sheet.textContent.includes('待检查') && sheet.textContent.includes('未答'));
@@ -462,7 +465,7 @@ let examSeed = null;
   ok('T22 answer options orange', !!doc(d).querySelector('.opt.viewed') && !doc(d).querySelector('.opt.right'));
   const st = JSON.parse(d.window.localStorage.getItem('nuclear_qbank_v1'));
   ok('T22 no history / wrong entry', Object.keys(st.history).length === 0 && st.wrong.length === 0);
-  click(d, '.fab');
+  click(d, '#sheetTopBtn');
   await wait(60);
   ok('T22 sheet shows viewed state', !!doc(d).querySelector('.sheet-grid .viewed'));
   d.window.close();
@@ -492,7 +495,7 @@ let examSeed = null;
   const sm = doc(d).querySelector('[data-act="submit-multi"]');   // multi needs confirm
   if (sm) { sm.disabled = false; sm.click(); await wait(60); }
   ok('T23 next question also collapsed (global memory)', !!doc(d).querySelector('.explain.collapsed'));
-  click(d, '.fab');
+  click(d, '#sheetTopBtn');
   await wait(60);
   const sheet = doc(d).getElementById('modal');
   ok('T23 sheet grouped by type', !!sheet.querySelector('.sg-title') && sheet.querySelectorAll('.sg-title').length >= 2);
@@ -695,6 +698,52 @@ let examSeed = null;
   d2.window.dispatchEvent(new d2.window.Event('appinstalled'));
   await wait(40);
   ok('T30 appinstalled hides install button', !doc(d2).querySelector('[data-act="install-app"]'));
+  d2.window.close();
+}
+
+// T30 theme style picker (teal / warm / classic) is orthogonal to dark/light mode & persists
+{
+  const d = boot();
+  await wait(120);
+  doc(d).querySelectorAll('#tabbar .tab')[4].click();
+  await wait(80);
+  ok('T30 default style is teal', doc(d).documentElement.dataset.style === 'teal');
+  click(d, '[data-act="set-style"][data-style="warm"]');
+  await wait(40);
+  click(d, '[data-act="set-theme"][data-theme="dark"]');
+  await wait(40);
+  ok('T30 warm + dark orthogonal', doc(d).documentElement.dataset.style === 'warm' &&
+    doc(d).documentElement.getAttribute('data-theme') === 'dark');
+  click(d, '[data-act="set-style"][data-style="classic"]');
+  await wait(40);
+  ok('T30 classic persisted without resetting dark', doc(d).documentElement.dataset.style === 'classic' &&
+    doc(d).documentElement.getAttribute('data-theme') === 'dark' &&
+    JSON.parse(d.window.localStorage.getItem('nuclear_qbank_v1')).prefs.style === 'classic');
+  d.window.close();
+}
+
+// T31 Home resume banner countdown ticks live every second in-place & shows overtime
+{
+  const snap = JSON.parse(examSeed);
+  snap.endAt = Date.now() + 90 * 1000;
+  const d = boot({ hash: '#/', seed: JSON.stringify(snap) });
+  await wait(150);
+  const el1 = doc(d).querySelector('.resume-time');
+  const t1 = el1?.textContent;
+  await wait(1150);
+  const el2 = doc(d).querySelector('.resume-time');
+  const t2 = el2?.textContent;
+  ok('T31 resume countdown ticks in-place without DOM rebuild', !!el1 && el1 === el2 && t1 !== t2);
+  click(d, '[data-act="discard-session"]');
+  await wait(60);
+  ok('T31 discard stops & removes resume banner', !doc(d).querySelector('.resume-time'));
+  d.window.close();
+  // expired unfinished exam shows overtime badge on Home
+  snap.endAt = Date.now() - 4000;
+  const d2 = boot({ hash: '#/', seed: JSON.stringify(snap) });
+  await wait(150);
+  const ot = doc(d2).querySelector('.resume-time');
+  ok('T31 expired resume banner shows overtime', !!ot && ot.textContent.includes('超时 +') && ot.classList.contains('overtime'));
   d2.window.close();
 }
 

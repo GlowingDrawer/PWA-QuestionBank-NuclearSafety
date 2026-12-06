@@ -50,13 +50,13 @@ function refreshInstallUI() {
   else if (h === '#/settings') renderSettings();
 }
 
-// 悬浮答题卡（规格 §10.2）：按题型分区 + 图例 + 跳题 + 交卷
+// 答题卡（规格 §10.2）：按题型/官方板块分区 + 图例 + 跳题 + 交卷
 function sheetCell(q, i, isExam) {
   const cls = [];
   if (i === session.idx) cls.push('cur');
   const ans = session.answers[q.id];
   const sub = session.submitted[q.id];
-  const answered = q.type === 'case' ? (ans && Object.keys(ans).length > 0) : !!ans;
+  const answered = isQuestionAnswered(q);
   if (isExam) {
     if (session.flagged[q.id]) cls.push('flag');
     if (answered) cls.push('done');
@@ -64,7 +64,9 @@ function sheetCell(q, i, isExam) {
     cls.push('viewed');
   } else if (sub || session.mode === 'review') {
     const ok = q.type === 'case'
-      ? gradeCaseQuestion(q, ans, session.caseChecks).ok
+      ? (session.caseMarked && session.caseMarked[q.id] !== undefined
+        ? !!session.caseMarked[q.id]
+        : gradeCaseQuestion(q, ans, session.caseChecks).ok)
       : isCorrect(q, ans);
     cls.push(ok ? 'right' : 'wrong');
   }
@@ -95,8 +97,7 @@ function openSheet() {
         <div class="sheet-grid">${cells.join('')}</div>`).join('');
   const counts = { answered: 0, flag: 0 };
   session.questions.forEach(q => {
-    const a = session.answers[q.id];
-    if (q.type === 'case' ? (a && Object.keys(a).length) : !!a) counts.answered++;
+    if (isQuestionAnswered(q)) counts.answered++;
     if (session.flagged[q.id]) counts.flag++;
   });
   modalEl.innerHTML = `
@@ -171,10 +172,7 @@ function leaveQuiz(target) {
 
 function confirmFinishModal() {
   if (!session) return;
-  const unanswered = session.questions.filter(q => {
-    const a = session.answers[q.id];
-    return q.type === 'case' ? (!a || !Object.keys(a).length) : !a;
-  }).length;
+  const unanswered = session.questions.filter(q => !isQuestionAnswered(q)).length;
   modalEl.innerHTML = `
     <div class="sheet">
       <h3>确认交卷？</h3>

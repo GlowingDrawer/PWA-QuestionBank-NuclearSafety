@@ -2,7 +2,13 @@ function renderSettings() {
   setHeader('设置与数据', true, '#/');
   const sizes = [[15, '小'], [16, '标准'], [18, '大'], [20, '特大']];
   const themes = [['auto', '跟随系统'], ['light', '浅色'], ['dark', '深色']];
+  const styles = [
+    ['teal', '青绿护眼', '#4f9d9b', '#eaf5f4'],
+    ['warm', '暖白茶金', '#2e2e2e', '#a67c46'],
+    ['classic', '经典墨绿', '#0f5c4d', '#e3f2ee'],
+  ];
   const curTheme = state.prefs.theme || 'auto';
+  const curStyle = state.prefs.style || 'teal';
   const doneCount = Object.keys(state.history).length;
   appEl.innerHTML = `
     <div class="card">
@@ -11,6 +17,16 @@ function renderSettings() {
         <div class="grow"><div class="setting-title">安装到桌面</div></div>
         <button class="btn primary mini" type="button" data-act="install-app">安装</button>
       </div>` : ''}
+      <div class="setting">
+        <div class="setting-title" style="margin-bottom:8px">主题风格</div>
+        <div class="style-grid" role="radiogroup" aria-label="主题风格">
+          ${styles.map(([val, label, c1, c2]) => `
+            <button type="button" class="style-opt${curStyle === val ? ' on' : ''}" role="radio" aria-checked="${curStyle === val}" data-act="set-style" data-style="${val}">
+              <span class="swatches" aria-hidden="true"><i style="background:${c1}"></i><i style="background:${c2}"></i></span>
+              <span class="st-name">${label}</span>
+            </button>`).join('')}
+        </div>
+      </div>
       <div class="setting">
         <div class="setting-title" style="margin-bottom:8px">外观主题</div>
         <div class="seg">

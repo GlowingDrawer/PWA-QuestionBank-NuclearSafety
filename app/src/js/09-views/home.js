@@ -4,9 +4,12 @@ function resumeCardHtml() {
   if (!rs) return '';
   const isExam = rs.mode === 'exam';
   const total = rs.qrefs ? rs.qrefs.length : rs.questions.length;
-  const answered = Object.keys(rs.answers || {}).length;
+  const answered = Object.values(rs.answers || {}).filter(v => v && (typeof v === 'string' ? v.length > 0 : Object.values(v).some(Boolean))).length;
   const endAt = rs.endAt || 0;
-  const left = isExam && endAt ? Math.max(0, Math.ceil((endAt - Date.now()) / 1000)) : 0;
+  const left = isExam && endAt ? Math.ceil((endAt - Date.now()) / 1000) : 0;
+  const timeBadge = isExam && endAt
+    ? `<span class="resume-time${left <= 600 ? ' overtime' : ''}">${left <= 0 ? `超时 +${fmtTime(-left)}` : fmtTime(left)}</span>`
+    : '';
   const pct = total ? Math.round((answered / total) * 100) : 0;
   return `
     <div class="card resume">
@@ -15,7 +18,7 @@ function resumeCardHtml() {
           <div class="resume-title">
             <span class="resume-dot" aria-hidden="true"></span>
             <span>${isExam ? '继续模拟考' : '继续上次练习'}</span>
-            ${left ? `<span class="resume-time">${fmtTime(left)}</span>` : ''}
+            ${timeBadge}
           </div>
           <div class="resume-meta">${esc(rs.title || '')} · 已答 ${answered}/${total}</div>
         </div>
@@ -137,6 +140,12 @@ function renderHome() {
     ${recentHtml}
     ${noticeHtml}
   `;
+
+  // 首页续考横幅 1 秒原地倒计时（不重绘整个首页 DOM）
+  const liveSess = session && !session.finished ? session : null;
+  const rs = pendingRestore || liveSess;
+  if (rs && rs.mode === 'exam' && rs.endAt) startResumeTimer(rs.endAt);
+  else stopResumeTimer();
 
   // 按需加载各科：到达后就地刷新首页统计（仅当仍停留在首页）
   bankIndex.subjects.forEach(s => {

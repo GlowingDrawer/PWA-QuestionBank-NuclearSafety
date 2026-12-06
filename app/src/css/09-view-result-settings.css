@@ -49,6 +49,67 @@
   color: var(--text);
 }
 
+/* Theme style picker cards (orthogonal to light/dark mode) */
+.style-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.style-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 6px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  background: var(--card-subtle);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  position: relative;
+}
+
+.style-opt:hover { border-color: var(--brand-line); }
+
+.style-opt.on {
+  border-color: var(--accent);
+  background: var(--brand-soft);
+  color: var(--brand-2);
+  font-weight: 650;
+}
+
+.style-opt.on::after {
+  content: "✓";
+  position: absolute;
+  top: 4px;
+  right: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.swatches {
+  display: inline-flex;
+  align-items: center;
+}
+
+.swatches i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid var(--card);
+  box-shadow: 0 0 0 1px var(--line-strong);
+  display: inline-block;
+}
+
+.swatches i + i {
+  margin-left: -4px;
+}
+
 /* Native accessible checkbox styled as crisp iOS/Material toggle switch */
 input[type="checkbox"].switch {
   -webkit-appearance: none;

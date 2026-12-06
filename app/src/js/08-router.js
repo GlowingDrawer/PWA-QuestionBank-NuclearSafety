@@ -1,8 +1,13 @@
 function updateTabbar(hash) {
   const show = TABS.some(t => t.match(hash));
+  const isQuiz = hash.startsWith('#/quiz');
   tabbarEl.hidden = !show;
-  // 设置入口去重：有底部导航时用 Tab，无导航的详情页用顶栏齿轮
-  menuBtn.hidden = show;
+  // 顶栏右侧去重：Tab 页用底栏；答题页为答题卡；其余详情页为设置齿轮
+  menuBtn.hidden = show || isQuiz;
+  if (sheetTopBtn) {
+    sheetTopBtn.hidden = !isQuiz;
+    if (!isQuiz) sheetTopBtn.classList.remove('flagged');
+  }
   document.body.classList.toggle('with-tabbar', show);
   if (!show) return;
   if (!tabbarEl.childElementCount) {
@@ -61,6 +66,7 @@ appEl.addEventListener('animationend', e => {
 });
 
 async function render() {
+  cancelAutoNext();
   closeModal();
   const hash = location.hash || '#/';
   const prevHash = lastRouteHash;
@@ -73,6 +79,7 @@ async function render() {
     : (nextDepth > prevDepth ? 'page-push' : nextDepth < prevDepth ? 'page-pop' : 'page-fade');
 
   if (!hash.startsWith('#/quiz')) stopTimer();
+  if (hash !== '#/' && hash !== '') stopResumeTimer();
   updateTabbar(hash);
   try {
     await loadIndex();
@@ -112,6 +119,7 @@ async function render() {
     } else if (hash === '#/history') {
       renderHistory();
     } else if (hash.startsWith('#/history/')) {
+      if (!allLoaded) renderLoading('记录复盘');
       await loadAllSubjects();
       renderHistoryDetail(hash.slice('#/history/'.length));
     } else if (hash === '#/settings') {

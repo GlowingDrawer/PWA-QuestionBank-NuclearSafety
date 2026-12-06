@@ -44,7 +44,7 @@ function renderHistory() {
 }
 
 // 复盘：用快照重建一个 review 会话（逐题回顾 + 答题卡跳题）
-function openRecordReview(id, onlyWrong) {
+function openRecordReview(id, onlyWrong, startIdx = 0) {
   const r = recordById(id);
   if (!r) return navigate('#/history');
   const qs = (r.snapshot || []).map(s => {
@@ -61,7 +61,8 @@ function openRecordReview(id, onlyWrong) {
   list.forEach(q => { if (q._ans) answers[q.id] = q._ans; if (q._checks) Object.assign(checks, q._checks); });
   session = {
     title: (onlyWrong ? '错题复盘 · ' : '复盘 · ') + recordScopeLabel(r), mode: 'review',
-    subject: r.subject, subjectName: r.subjectName, questions: list, idx: 0,
+    subject: r.subject, subjectName: r.subjectName, questions: list,
+    idx: Math.min(Math.max(0, startIdx | 0), list.length - 1),
     answers, submitted: Object.fromEntries(list.map(q => [q.id, true])),
     caseRevealed: {}, caseChecks: checks, flagged: {}, viewed: {}, scenarioCollapsed: {},
     startedAt: Date.now(), durationSec: 0, endAt: 0, finished: true, backHash: '#/history/' + r.id,

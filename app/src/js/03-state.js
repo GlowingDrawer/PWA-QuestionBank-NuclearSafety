@@ -12,6 +12,7 @@
   prefs: {
     fontSize: 16,
     theme: 'auto',             // auto | light | dark
+    style: 'teal',             // teal | warm | classic（正交于明暗模式）
     autoNext: false,
     showSource: true,
     explainCollapsed: false,   // 解析默认收起（全局记忆，规格 §8.1）
@@ -20,25 +21,29 @@
   },
 });
 
+function normalizeState(parsed) {
+  const base = defaultState();
+  if (!parsed || typeof parsed !== 'object') return base;
+  return {
+    ...base,
+    ...parsed,
+    prefs: { ...base.prefs, ...(parsed.prefs && typeof parsed.prefs === 'object' ? parsed.prefs : {}) },
+    history: parsed.history && typeof parsed.history === 'object' ? parsed.history : {},
+    wrong: Array.isArray(parsed.wrong) ? parsed.wrong : [],
+    wrongEntries: parsed.wrongEntries && typeof parsed.wrongEntries === 'object' ? parsed.wrongEntries : {},
+    fav: Array.isArray(parsed.fav) ? parsed.fav : [],
+    notes: parsed.notes && typeof parsed.notes === 'object' ? parsed.notes : {},
+    exams: Array.isArray(parsed.exams) ? parsed.exams : [],
+    records: Array.isArray(parsed.records) ? parsed.records : [],
+    progress: parsed.progress && typeof parsed.progress === 'object' ? parsed.progress : {},
+  };
+}
+
 function loadState() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return defaultState();
-    const parsed = JSON.parse(raw);
-    const base = defaultState();
-    return {
-      ...base,
-      ...parsed,
-      prefs: { ...base.prefs, ...(parsed.prefs || {}) },
-      history: parsed.history || {},
-      wrong: Array.isArray(parsed.wrong) ? parsed.wrong : [],
-      wrongEntries: parsed.wrongEntries && typeof parsed.wrongEntries === 'object' ? parsed.wrongEntries : {},
-      fav: Array.isArray(parsed.fav) ? parsed.fav : [],
-      notes: parsed.notes || {},
-      exams: Array.isArray(parsed.exams) ? parsed.exams : [],
-      records: Array.isArray(parsed.records) ? parsed.records : [],
-      progress: parsed.progress && typeof parsed.progress === 'object' ? parsed.progress : {},
-    };
+    return normalizeState(JSON.parse(raw));
   } catch {
     return defaultState();
   }
@@ -67,6 +72,12 @@ function applyPrefs() {
     document.documentElement.setAttribute('data-theme', th);
   } else {
     document.documentElement.removeAttribute('data-theme');
+  }
+  const st = state.prefs.style || 'teal';
+  if (st === 'warm' || st === 'classic') {
+    document.documentElement.dataset.style = st;
+  } else {
+    document.documentElement.dataset.style = 'teal';
   }
 }
 
@@ -170,6 +181,16 @@ function visibleRecords() {
   return (state.records || []).filter(r => (r.count || 0) > 5);
 }
 // 练习退出时落一条历史（不写进度，只记录本次会话）
+function caseChecksFor(q, allChecks) {
+  if (!allChecks || q.type !== 'case') return null;
+  const prefix = q.id + '_';
+  const out = {};
+  for (const [k, v] of Object.entries(allChecks)) {
+    if (k.startsWith(prefix) && v) out[k] = true;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 function recordPracticeHistory() {
   const s = session;
   if (!s || s.mode !== 'practice' || s.memorize || s.finished) return;
@@ -177,15 +198,20 @@ function recordPracticeHistory() {
   if (!answered.length) return;
   let correct = 0;
   answered.forEach(q => {
-    if (q.type === 'case') { if (gradeCaseQuestion(q, s.answers[q.id], s.caseChecks).ok) correct++; }
-    else if (isCorrect(q, s.answers[q.id]) && !s.viewed[q.id]) correct++;
+    if (q.type === 'case') {
+      const marked = s.caseMarked && s.caseMarked[q.id];
+      if (marked !== undefined) { if (marked) correct++; }
+      else if (gradeCaseQuestion(q, s.answers[q.id], s.caseChecks).ok) correct++;
+    } else if (isCorrect(q, s.answers[q.id]) && !s.viewed[q.id]) {
+      correct++;
+    }
   });
   addHistoryRecord({
     mode: 'practice',
     subject: s.subject, subjectName: s.subjectName, scope: s.scope, title: s.title, track: state.track,
     correct, answered: answered.length, count: s.questions.length,
     durationSec: Math.round((Date.now() - s.startedAt) / 1000),
-    snapshot: s.questions.map(q => ({ qid: q.id, ans: s.answers[q.id] || null, checks: q.type === 'case' ? s.caseChecks : null })),
+    snapshot: s.questions.map(q => ({ qid: q.id, ans: s.answers[q.id] || null, checks: caseChecksFor(q, s.caseChecks) })),
   });
 }
 

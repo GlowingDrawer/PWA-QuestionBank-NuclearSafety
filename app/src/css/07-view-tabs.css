@@ -52,7 +52,7 @@
 #tabbar .tab:active .ic { background: var(--line); }
 
 #tabbar .tab.on {
-  color: var(--brand);
+  color: var(--brand-2);
   font-weight: 650;
 }
 

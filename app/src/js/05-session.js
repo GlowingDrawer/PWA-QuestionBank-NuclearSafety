@@ -1,7 +1,57 @@
 // ---------- active quiz session ----------
 let session = null;
 let examInterval = null;
+let resumeInterval = null;
 let lastResult = null;
+let autoNextTimer = null;
+
+function stopResumeTimer() {
+  if (resumeInterval) {
+    clearInterval(resumeInterval);
+    resumeInterval = null;
+  }
+}
+
+function startResumeTimer(endAt) {
+  stopResumeTimer();
+  if (!endAt) return;
+  const tick = () => {
+    const h = location.hash || '#/';
+    if (h !== '#/' && h !== '') return stopResumeTimer();
+    const el = $('.resume-time', appEl);
+    if (!el) return stopResumeTimer();
+    const left = Math.ceil((endAt - Date.now()) / 1000);
+    if (left <= 0) {
+      el.textContent = `超时 +${fmtTime(-left)}`;
+      el.classList.add('overtime');
+    } else {
+      el.textContent = fmtTime(left);
+      el.classList.toggle('overtime', left <= 600);
+    }
+  };
+  tick();
+  resumeInterval = setInterval(tick, 1000);
+}
+
+function cancelAutoNext() {
+  if (autoNextTimer) {
+    clearTimeout(autoNextTimer);
+    autoNextTimer = null;
+  }
+}
+
+function isQuestionAnswered(q, s = session) {
+  if (!s || !q) return false;
+  const a = s.answers && s.answers[q.id];
+  if (q.type === 'case') {
+    if (a && Object.values(a).some(v => !!v)) return true;
+    const prefix = q.id + '_';
+    if (s.caseChecks && Object.keys(s.caseChecks).some(k => k.startsWith(prefix) && s.caseChecks[k])) return true;
+    if (q.subs && q.subs.some((sub, si) => sub.type === 'short' && (state.notes[`${q.id}_${si}`] || '').trim())) return true;
+    return false;
+  }
+  return !!a;
+}
 
 // ---------- session persistence (refresh / process restart resume) ----------
 const SESSION_KEY = 'nuclear_qbank_session_v1';
@@ -16,7 +66,7 @@ function saveSessionSoon() {
 function flushSession() {
   clearTimeout(sessionSaveTimer);
   try {
-    if (!session || session.mode === 'review') { localStorage.removeItem(SESSION_KEY); return; }
+    if (!session || session.mode === 'review' || session.finished) { localStorage.removeItem(SESSION_KEY); return; }
     localStorage.setItem(SESSION_KEY, JSON.stringify({
       v: 1,
       title: session.title, mode: session.mode, subject: session.subject,
@@ -25,6 +75,7 @@ function flushSession() {
       qrefs: session.questions.map(q => [q.subject || subjectOf(q.id) || session.subject, q.id]),
       idx: session.idx, answers: session.answers, submitted: session.submitted,
       caseRevealed: session.caseRevealed, caseChecks: session.caseChecks,
+      caseMarked: session.caseMarked || {},
       flagged: session.flagged, viewed: session.viewed,
       scenarioCollapsed: session.scenarioCollapsed,
       startedAt: session.startedAt, durationSec: session.durationSec, endAt: session.endAt,
@@ -75,6 +126,7 @@ async function restoreSession(snap) {
     idx: Math.min(Math.max(0, snap.idx | 0), questions.length - 1),
     answers: snap.answers || {}, submitted: snap.submitted || {},
     caseRevealed: snap.caseRevealed || {}, caseChecks: snap.caseChecks || {},
+    caseMarked: snap.caseMarked || {},
     flagged: snap.flagged || {}, viewed: snap.viewed || {},
     scenarioCollapsed: snap.scenarioCollapsed || {},
     startedAt: snap.startedAt || Date.now(), durationSec: snap.durationSec || 0,
@@ -132,6 +184,8 @@ function startExamTimer() {
 }
 
 function startSession(opts) {
+  cancelAutoNext();
+  stopResumeTimer();
   stopTimer();
   session = {
     title: opts.title,
@@ -147,6 +201,7 @@ function startSession(opts) {
     submitted: opts.submitted || {}, // { [qid]: boolean }
     caseRevealed: {},                // { [qid_subIdx]: boolean }
     caseChecks: {},                  // { [qid_subIdx_kpIdx]: boolean }
+    caseMarked: {},                  // 练习模式下手动标为掌握/复习 { [qid]: boolean }
     flagged: opts.flagged || {},     // 考试待检查标记 { [qid]: true }
     viewed: opts.viewed || {},       // 空选看答案（不计对错）{ [qid]: true }
     scenarioCollapsed: {},
@@ -170,15 +225,17 @@ function isCorrect(q, ans) {
 }
 
 function gradeCaseQuestion(q, ansMap, checksMap) {
-  let totalSubs = q.subs.length;
+  const subs = Array.isArray(q.subs) ? q.subs : [];
+  const totalSubs = subs.length;
+  if (!totalSubs) return { rightSubs: 0, totalSubs: 0, ok: false };
   let rightSubs = 0;
-  q.subs.forEach((sub, si) => {
+  subs.forEach((sub, si) => {
     if (sub.type === 'short') {
       const kps = sub.key_points || [];
       if (kps.length) {
-        const hit = kps.filter((_, ki) => checksMap[`${q.id}_${si}_${ki}`]).length;
+        const hit = kps.filter((_, ki) => checksMap && checksMap[`${q.id}_${si}_${ki}`]).length;
         if (hit >= Math.ceil(kps.length * 0.6)) rightSubs++;
-      } else if (checksMap[`${q.id}_${si}_self`]) {
+      } else if (checksMap && checksMap[`${q.id}_${si}_self`]) {
         rightSubs++;
       }
     } else {
@@ -190,6 +247,7 @@ function gradeCaseQuestion(q, ansMap, checksMap) {
 
 function finishExam() {
   if (!session || session.finished) return;
+  stopResumeTimer();
   stopTimer();
   session.finished = true;
   clearSavedSession();
@@ -258,7 +316,7 @@ function finishExam() {
     snapshot: session.questions.map(q => ({
       qid: q.id,
       ans: session.answers[q.id] || null,
-      checks: q.type === 'case' ? session.caseChecks : null,
+      checks: caseChecksFor(q, session.caseChecks),
     })),
   });
   saveState();

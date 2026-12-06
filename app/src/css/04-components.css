@@ -31,14 +31,9 @@
 .btn.primary {
   background: var(--brand);
   border-color: var(--brand);
-  color: #ffffff;
+  color: var(--brand-fg);
   font-weight: 600;
 }
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .btn.primary { color: #091819; }
-}
-:root[data-theme="dark"] .btn.primary { color: #091819; }
 
 .btn.primary:hover {
   background: var(--brand-hover);

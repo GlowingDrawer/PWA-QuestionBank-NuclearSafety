@@ -3,7 +3,7 @@ applyPrefs();
 pendingRestore = readSavedSession();
 if (pendingRestore && pendingRestore.finished) pendingRestore = null;
 // 刷新/切后台/关页前把状态与会话同步落地，保证续考不丢答案
-window.addEventListener('pagehide', () => { flushState(); flushSession(); });
+window.addEventListener('pagehide', () => { stopResumeTimer(); flushState(); flushSession(); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { flushState(); flushSession(); }
 });

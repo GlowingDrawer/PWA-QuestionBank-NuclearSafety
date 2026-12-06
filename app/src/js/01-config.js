@@ -12,6 +12,7 @@ const titleEl = $('#title');
 const backBtn = $('#backBtn');
 const timerEl = $('#timer');
 const submitTopBtn = $('#submitTopBtn');
+const sheetTopBtn = $('#sheetTopBtn');
 const menuBtn = $('#menuBtn');
 const modalEl = $('#modal');
 const toastEl = $('#toast');

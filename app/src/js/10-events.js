@@ -57,8 +57,7 @@ document.addEventListener('click', async e => {
     el.classList.toggle('on', flagged);
     el.setAttribute('aria-pressed', String(flagged));
     el.innerHTML = `${IC.flag}<span>${flagged ? '已标' : '标旗'}</span>`;
-    const fab = $('.fab', appEl);
-    if (fab) fab.classList.toggle('flagged', flagged);
+    if (sheetTopBtn) sheetTopBtn.classList.toggle('flagged', flagged);
     return;
   }
   if (act === 'toggle-explain') {
@@ -103,6 +102,7 @@ document.addEventListener('click', async e => {
   }
   if (act === 'discard-session') {
     session = null;
+    stopResumeTimer();
     stopTimer();
     clearSavedSession();
     return renderHome();
@@ -253,9 +253,10 @@ document.addEventListener('click', async e => {
           startSession({ title, mode, subject: subj, subjectName: bank.name, questions: qs, durationSec, fromWrong, scope, memorize, startIdx: 0 });
         };
         if (!n) return go();
+        const isCh = scope.kind === 'chapter';
         openConfirm({
-          title: '重新练习本章？',
-          body: `将清除本章 ${n} 道题的做题记录（含正确率统计），从第 1 题重新开始。错题本中的题目保留。`,
+          title: isCh ? '重新练习本章？' : '重新练习本科？',
+          body: `将清除${isCh ? '本章' : '本科'} ${n} 道题的做题记录（含正确率统计），从第 1 题重新开始。错题本中的题目保留。`,
           ok: '清除并重练', cancel: '取消',
           onOk: go,
         });
@@ -284,7 +285,9 @@ document.addEventListener('click', async e => {
       if (sub.type === 'multi') {
         const set = new Set((map[si] || '').split(''));
         if (set.has(key)) set.delete(key); else set.add(key);
-        map[si] = Array.from(set).sort().join('');
+        const val = Array.from(set).sort().join('');
+        if (val) map[si] = val; else delete map[si];
+        if (!Object.keys(map).length) delete session.answers[q.id];
       } else {
         map[si] = key;
         if (session.mode === 'practice') session.caseRevealed[`${q.id}_${si}`] = true;
@@ -295,7 +298,8 @@ document.addEventListener('click', async e => {
     if (q.type === 'multi') {
       const set = new Set((session.answers[q.id] || '').split(''));
       if (set.has(key)) set.delete(key); else set.add(key);
-      session.answers[q.id] = Array.from(set).sort().join('');
+      const val = Array.from(set).sort().join('');
+      if (val) session.answers[q.id] = val; else delete session.answers[q.id];
       return renderQuiz();
     } else {
       session.answers[q.id] = key;
@@ -305,8 +309,12 @@ document.addEventListener('click', async e => {
         recordResult(q.id, ok, key, session.fromWrong);
         renderQuiz('', true);
         if (ok && state.prefs.autoNext && session.idx < session.questions.length - 1) {
-          setTimeout(() => {
-            if (session && session.idx < session.questions.length - 1) {
+          cancelAutoNext();
+          const curSession = session;
+          const curIdx = session.idx;
+          autoNextTimer = setTimeout(() => {
+            autoNextTimer = null;
+            if (session === curSession && session.idx === curIdx && location.hash === '#/quiz' && modalEl.hidden && session.idx < session.questions.length - 1) {
               session.idx++;
               scrollTopIfNeeded();
               renderQuiz('next');
@@ -351,6 +359,8 @@ document.addEventListener('click', async e => {
     const q = session.questions[session.idx];
     const ok = el.dataset.ok === '1';
     session.submitted[q.id] = true;
+    session.caseMarked = session.caseMarked || {};
+    session.caseMarked[q.id] = ok;
     recordResult(q.id, ok, ok ? '掌握' : '待复习', session.fromWrong);
     toast(ok ? '已标记为掌握' : '已加入错题本');
     if (session.idx < session.questions.length - 1) {
@@ -385,12 +395,14 @@ document.addEventListener('click', async e => {
   }
 
   if (act === 'prev' && session && session.idx > 0) {
+    cancelAutoNext();
     session.idx--;
     if (session.scope) rememberProgress(session.scope, session.questions, session.idx);
     scrollTopIfNeeded();
     return renderQuiz('prev');
   }
   if (act === 'next' && session && session.idx < session.questions.length - 1) {
+    cancelAutoNext();
     session.idx++;
     if (session.scope) rememberProgress(session.scope, session.questions, session.idx);
     scrollTopIfNeeded();
@@ -417,6 +429,7 @@ document.addEventListener('click', async e => {
     return;
   }
   if (act === 'jump' && session) {
+    cancelAutoNext();
     const nextIdx = Number(el.dataset.idx);
     const dir = nextIdx > session.idx ? 'next' : nextIdx < session.idx ? 'prev' : '';
     session.idx = nextIdx;
@@ -460,9 +473,7 @@ document.addEventListener('click', async e => {
   if (act === 'review-record') return openRecordReview(el.dataset.id, false);
   if (act === 'review-record-wrong') return openRecordReview(el.dataset.id, true);
   if (act === 'review-record-at') {
-    openRecordReview(el.dataset.id, false);
-    if (session) { session.idx = Number(el.dataset.idx); renderQuiz(); }
-    return;
+    return openRecordReview(el.dataset.id, false, Number(el.dataset.idx));
   }
   if (act === 'clear-history') {
     openConfirm({
@@ -480,8 +491,10 @@ document.addEventListener('click', async e => {
   }
   if (act === 'set-mastered') {
     const id = el.dataset.id;
-    const e = state.wrongEntries[id];
-    if (e) { e.mastered = el.dataset.ok === '1'; if (e.mastered) e.streak = Math.max(2, e.streak || 0); saveState(); }
+    const e = (state.wrongEntries[id] = state.wrongEntries[id] || { wrong: 1, streak: 0, mastered: false, first: Date.now() });
+    e.mastered = el.dataset.ok === '1';
+    e.streak = e.mastered ? Math.max(2, e.streak || 0) : 0;
+    saveState();
     return renderCollection('wrong');
   }
   if (act === 'remove-wrong-entry') {
@@ -506,6 +519,15 @@ document.addEventListener('click', async e => {
     return renderCollection('wrong');
   }
   if (act === 'start-col' || act === 'open-col-item') {
+    if (hasUnfinishedExam()) {
+      openConfirm({
+        title: '放弃未完成的模拟考？',
+        body: '开始新练习将覆盖已保存的模拟考进度，此操作不可恢复。',
+        ok: '放弃并开始', cancel: '取消',
+        onOk: () => { session = null; stopTimer(); clearSavedSession(); el.click(); },
+      });
+      return;
+    }
     const kind = el.dataset.kind;
     const ids = kind === 'wrong' ? state.wrong : state.fav;
     let items = ids.map(findQuestion).filter(Boolean);
@@ -556,12 +578,32 @@ document.addEventListener('click', async e => {
     return renderSearchResults(searchQuery);
   }
   if (act === 'open-single') {
+    if (hasUnfinishedExam()) {
+      openConfirm({
+        title: '放弃未完成的模拟考？',
+        body: '开始新练习将覆盖已保存的模拟考进度，此操作不可恢复。',
+        ok: '放弃并开始', cancel: '取消',
+        onOk: () => { session = null; stopTimer(); clearSavedSession(); el.click(); },
+      });
+      return;
+    }
     const q = findQuestion(el.dataset.id);
     if (!q) return;
     startSession({ title: q.subjectName, mode: 'practice', questions: [q], backHash: '#/search' });
     return;
   }
 
+  if (act === 'set-style') {
+    state.prefs.style = el.dataset.style || 'teal';
+    saveState();
+    applyPrefs();
+    $$('.style-opt', appEl).forEach(btn => {
+      const on = btn.dataset.style === state.prefs.style;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-checked', String(on));
+    });
+    return;
+  }
   if (act === 'set-theme') {
     state.prefs.theme = el.dataset.theme;
     saveState();
@@ -585,13 +627,18 @@ document.addEventListener('click', async e => {
   }
   if (act === 'import-data') {
     const inp = $('#importFile');
+    inp.value = '';
     inp.onchange = async () => {
       const f = inp.files[0];
       if (!f) return;
       try {
         const data = JSON.parse(await f.text());
-        if (!data || typeof data !== 'object' || !data.history) throw new Error('格式不正确');
-        state = { ...defaultState(), ...data, prefs: { ...defaultState().prefs, ...(data.prefs || {}) } };
+        if (!data || typeof data !== 'object' || !data.history || typeof data.history !== 'object') throw new Error('格式不正确');
+        state = normalizeState(data);
+        session = null;
+        stopResumeTimer();
+        stopTimer();
+        clearSavedSession();
         saveState();
         applyPrefs();
         toast('进度导入成功');
@@ -611,6 +658,7 @@ document.addEventListener('click', async e => {
       onOk: () => {
         state = defaultState();
         session = null;
+        stopResumeTimer();
         stopTimer();
         clearSavedSession();
         saveState();
@@ -632,6 +680,10 @@ document.addEventListener('change', e => {
   } else if (el.dataset.act === 'kp-check' && session) {
     session.caseChecks[el.dataset.key] = el.checked;
     saveSessionSoon();
+    if (sheetTopBtn && !sheetTopBtn.hidden) {
+      const sp = $('span', sheetTopBtn);
+      if (sp) sp.textContent = `${session.questions.filter(x => isQuestionAnswered(x)).length}/${session.questions.length}`;
+    }
   }
 });
 
@@ -640,6 +692,10 @@ document.addEventListener('input', e => {
   if (!el) return;
   state.notes[el.dataset.key] = el.value;
   saveState();
+  if (session && sheetTopBtn && !sheetTopBtn.hidden) {
+    const sp = $('span', sheetTopBtn);
+    if (sp) sp.textContent = `${session.questions.filter(x => isQuestionAnswered(x)).length}/${session.questions.length}`;
+  }
 });
 
 document.addEventListener('keydown', e => {
@@ -651,23 +707,29 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     return document.activeElement.click();
   }
+  if (e.key.toLowerCase() === 'g' && session && location.hash === '#/quiz' && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
+    e.preventDefault();
+    if (!modalEl.hidden && $('.sheet-grid', modalEl)) return closeModal();
+    if (modalEl.hidden) return openSheet();
+  }
   if (!session || location.hash !== '#/quiz' || !modalEl.hidden) return;
   if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
   const key = e.key;
   if (key === 'ArrowLeft' && session.idx > 0) {
+    cancelAutoNext();
     session.idx--;
     if (session.scope) rememberProgress(session.scope, session.questions, session.idx);
     scrollTopIfNeeded();
     return renderQuiz('prev');
   }
   if (key === 'ArrowRight' && session.idx < session.questions.length - 1) {
+    cancelAutoNext();
     session.idx++;
     if (session.scope) rememberProgress(session.scope, session.questions, session.idx);
     scrollTopIfNeeded();
     return renderQuiz('next');
   }
   const low = key.toLowerCase();
-  if (low === 'g') { e.preventDefault(); return openSheet(); }
   if (low === 's') { e.preventDefault(); const b = $('[data-act="toggle-fav"]', appEl); if (b) b.click(); return; }
   if (low === 'f' && session.mode === 'exam' && !session.finished) {
     e.preventDefault();
@@ -705,11 +767,13 @@ appEl.addEventListener('touchend', e => {
   touchStart = null;
   if (dt > 600 || Math.abs(dx) < 68 || Math.abs(dy) > 42 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
   if (dx < 0 && session.idx < session.questions.length - 1) {
+    cancelAutoNext();
     session.idx++;
     if (session.scope) rememberProgress(session.scope, session.questions, session.idx);
     scrollTopIfNeeded();
     renderQuiz('next');
   } else if (dx > 0 && session.idx > 0) {
+    cancelAutoNext();
     session.idx--;
     if (session.scope) rememberProgress(session.scope, session.questions, session.idx);
     scrollTopIfNeeded();
