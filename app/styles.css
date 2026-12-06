@@ -171,6 +171,12 @@ mark { background: #ffe58a; color: inherit; border-radius: 3px; }
 #tabbar .tab.on .ic { background: var(--brand-soft); }
 body.with-tabbar main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 
+/* home: compact track selector on one line (spec 6.1) */
+.card.track-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin-bottom: 10px; }
+.track-label { font-size: 13px; color: var(--muted); flex: none; }
+.seg.compact { flex: 1; padding: 2px; gap: 2px; border-radius: 10px; }
+.seg.compact button { min-height: 32px; font-size: 13px; border-radius: 8px; padding: 0 6px; }
+
 /* compact mode grid (subject page) */
 .card.modes { padding: 12px; }
 .mode-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }

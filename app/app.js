@@ -776,14 +776,11 @@
 
     appEl.innerHTML = `
       ${resumeCardHtml()}
-      <div class="card">
-        <div class="row" style="margin-bottom:8px">
-          <div class="grow"><h3>报考专业组（2024 年版大纲）</h3></div>
+      <div class="card track-row">
+        <span class="track-label">专业组</span>
+        <div class="seg compact">
+          ${trackOpts.map(([k, label]) => `<button class="${state.track === k ? 'on' : ''}" data-act="set-track" data-track="${k}">${label.replace('专业组', '')}</button>`).join('')}
         </div>
-        <div class="seg">
-          ${trackOpts.map(([k, label]) => `<button class="${state.track === k ? 'on' : ''}" data-act="set-track" data-track="${k}">${label}</button>`).join('')}
-        </div>
-        <div class="muted" style="margin-top:8px">客观题满分 120 分（72 分及格，单选 1 分，多选 2 分错选少选均不得分）；案例分析满分 100 分。</div>
       </div>
 
       ${subjectCards}
@@ -1484,6 +1481,7 @@
         <div>应用版本：v${APP_VERSION} · 题库版本：${esc(bankIndex?.version || '-')}</div>
         <div>构建时间：${esc(bankIndex?.built_at || '-')}</div>
         <div>运行模式：${window.__SINGLE_FILE__ ? '离线单文件版' : 'PWA 离线应用'}</div>
+        <div style="margin-top:6px">考试规则（2024 年版大纲）：客观题满分 120 分，72 分及格；单选 1 分，多选 2 分，错选少选均不得分。案例分析满分 100 分。</div>
       </div>
     `;
   }
