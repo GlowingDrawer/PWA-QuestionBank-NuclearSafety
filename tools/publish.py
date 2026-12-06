@@ -75,6 +75,8 @@ def main() -> None:
         try:
             git("rm", "-rf", "-q", ".", cwd=work)          # empty the tree
             for item in APP.iterdir():
+                if item.name == "src":
+                    continue  # modular frontend source; runtime uses bundled app.js & styles.css
                 dest = work / item.name
                 if item.is_dir():
                     shutil.copytree(item, dest)

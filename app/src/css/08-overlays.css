@@ -1,0 +1,141 @@
+/* ==========================================================================
+   Modal Bottom Sheet & Answer Card Grid
+   ========================================================================== */
+
+#modal {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(8, 16, 14, 0.46);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+#modal .sheet {
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  width: 100%;
+  max-width: var(--max-w);
+  max-height: 82vh;
+  overflow: auto;
+  border-radius: 20px 20px 0 0;
+  padding: 10px 18px calc(20px + env(safe-area-inset-bottom));
+  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.16);
+  animation: sheet-in 0.14s ease-out;
+  will-change: transform;
+}
+
+#modal .sheet::before {
+  content: "";
+  display: block;
+  width: 38px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--line-strong);
+  margin: 0 auto 12px;
+}
+
+@keyframes sheet-in {
+  from { transform: translateY(16px); }
+  to { transform: none; }
+}
+
+.sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+  gap: 7px;
+  margin: 10px 0 14px;
+}
+
+.sheet-grid button {
+  height: 36px;
+  border-radius: 9px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 0;
+}
+
+.sheet-grid button:hover { border-color: var(--brand); }
+.sheet-grid button:active { opacity: 0.78; }
+.sheet-grid.static button { cursor: pointer; }
+
+.sg-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 14px 0 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+}
+.sg-title span {
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sheet-grid .multi { border-style: dashed; }
+.sheet-grid .done { background: var(--sel-soft); border-color: var(--sel); color: var(--sel); }
+.sheet-grid .right { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.sheet-grid .wrong { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); }
+.sheet-grid .viewed { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+.sheet-grid .flag { border-color: var(--flag); box-shadow: inset 0 0 0 2px var(--flag); }
+.sheet-grid .flag.done { background: var(--flag-soft); color: var(--flag); }
+.sheet-grid .cur { outline: 2px solid var(--text); outline-offset: 1px; }
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 10px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--card);
+}
+.legend i.done { background: var(--sel-soft); border-color: var(--sel); }
+.legend i.right { background: var(--ok-soft); border-color: var(--ok); }
+.legend i.wrong { background: var(--bad-soft); border-color: var(--bad); }
+.legend i.viewed { background: var(--warn-soft); border-color: var(--warn); }
+.legend i.flag { border-color: var(--flag); box-shadow: inset 0 0 0 2px var(--flag); }
+.legend i.cur { outline: 2px solid var(--text); outline-offset: 1px; }
+.legend i.multi { width: 18px; height: 12px; border-radius: 4px; border-style: dashed; }
+
+/* ==========================================================================
+   Toast Notification
+   ========================================================================== */
+
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(92px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 40;
+  background: rgba(18, 28, 26, 0.92);
+  color: #f4faf8;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 9px 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  max-width: 90vw;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  animation: toast-in 0.18s var(--ease);
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}

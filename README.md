@@ -12,11 +12,11 @@
   - `extract_text.py`：提取 PDF 文本层
   - `build_chunks.py`：按目录切分教材章节并标注专业组
   - `gen_questions.py`：调用本机 **Codex CLI**（或 DeepSeek API）逐章并发出题与校验
-  - `build_bank.py`：合并去重，生成 PWA 题库数据（`app/data/`）及单文件离线版（`dist/核安全题库.html`）
-  - `publish.py`：把 `app/` 同步到 `gh-pages` 分支并推送，上线 GitHub Pages
+  - `build_bank.py`：打包前端模块化源码（`app/src/` → `app/app.js`、`app/styles.css`）、合并去重题库，生成 PWA 数据（`app/data/`）及单文件离线版（`dist/核安全题库.html`）；仅改前端时可加 `--frontend-only` 快速构建
+  - `publish.py`：把 `app/` 运行时文件（自动跳过 `app/src/` 源码目录）同步到 `gh-pages` 分支并推送，上线 GitHub Pages
   - `serve.py`：局域网静态服务器，方便手机同 Wi-Fi 打开测试
   - `uitest/`：jsdom DOM 级回归测试（续考/计时恢复/退出确认/骨架屏），运行 `node tools/uitest/test.mjs`（首次需在 `tools/uitest` 下 `pnpm add jsdom`）
-- `app/`：移动端离线 PWA 应用（支持添加到主屏幕、断网使用、深色模式、错题本、收藏夹、全真模拟考、进度导入导出）
+- `app/`：移动端离线 PWA 应用（`app/src/js/` 与 `app/src/css/` 为模块化源码，构建输出为 `app/app.js` 与 `app/styles.css`；支持添加到主屏幕、断网使用、深浅色主题、错题本、收藏夹、全真模拟考、进度导入导出）
 - `dist/核安全题库.html`：单文件离线版，直接发到手机即可用浏览器打开刷题，无需联网、无需服务器
 - `docs/exam_spec.md`：2024 年版考试大纲科目、分值、题型与必考/选考范围整理
 

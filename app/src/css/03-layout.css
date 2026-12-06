@@ -1,0 +1,209 @@
+/* ==========================================================================
+   Top Navigation Bar
+   ========================================================================== */
+
+#topbar {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  padding-top: env(safe-area-inset-top);
+  background: var(--topbar-bg);
+  color: #fff;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08);
+}
+
+.topbar-inner {
+  max-width: var(--max-w);
+  margin: 0 auto;
+  height: var(--top-h);
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#topbar h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding-left: 4px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#topbar h1.seg-host {
+  overflow: visible;
+  padding-left: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.topseg {
+  display: inline-flex;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 11px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.topseg button {
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.85);
+  border-radius: 9px;
+  padding: 5px 14px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.topseg button.on {
+  background: #ffffff;
+  color: #0f5c4d;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .topseg button.on {
+    background: var(--brand);
+    color: #091815;
+  }
+}
+:root[data-theme="dark"] .topseg button.on {
+  background: var(--brand);
+  color: #091815;
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  color: inherit;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  cursor: pointer;
+  flex: none;
+}
+
+.icon-btn:hover { background: rgba(255, 255, 255, 0.12); }
+.icon-btn:active { background: rgba(255, 255, 255, 0.2); }
+.icon-btn:focus-visible { outline-color: #fff; }
+
+#timer {
+  font-variant-numeric: tabular-nums;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+#timer.urgent {
+  background: #dc2626;
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #fff;
+}
+
+.top-action-btn {
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.top-action-btn:hover { background: rgba(255, 255, 255, 0.26); }
+.top-action-btn:active { background: rgba(255, 255, 255, 0.32); }
+
+/* ==========================================================================
+   Main Container & Surfaces
+   ========================================================================== */
+
+main {
+  position: relative;
+  max-width: var(--max-w);
+  margin: 0 auto;
+  padding: 14px 14px calc(136px + env(safe-area-inset-bottom));
+}
+
+body.with-tabbar main {
+  padding-bottom: calc(90px + env(safe-area-inset-bottom));
+}
+
+.loading, .empty {
+  text-align: center;
+  color: var(--muted);
+  padding: 44px 20px;
+  font-size: 14px;
+}
+
+.empty-ic {
+  display: inline-grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--card-subtle);
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px;
+  margin-bottom: 12px;
+  contain: layout style;
+}
+
+.card h2 {
+  margin: 0 0 4px;
+  font-size: 16.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.card h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}

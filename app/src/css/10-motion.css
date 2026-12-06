@@ -1,0 +1,64 @@
+/* ==========================================================================
+   GPU-only Directional Page & Question Transitions (60/120fps)
+   ========================================================================== */
+
+@keyframes page-push {
+  from { opacity: 0.35; transform: translate3d(18px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes page-pop {
+  from { opacity: 0.35; transform: translate3d(-16px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes page-fade {
+  from { opacity: 0.45; transform: translate3d(0, 5px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes feedback-in {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+#app.page-push { animation: page-push 0.17s var(--ease); }
+#app.page-pop { animation: page-pop 0.16s var(--ease); }
+#app.page-fade { animation: page-fade 0.13s var(--ease); }
+.quiz-card.anim-next { animation: page-push 0.15s var(--ease); }
+.quiz-card.anim-prev { animation: page-pop 0.15s var(--ease); }
+.quiz-card.anim-enter { animation: page-fade 0.14s var(--ease); }
+.feedback.anim-in { animation: feedback-in 0.15s var(--ease); }
+
+/* ==========================================================================
+   Skeleton Loader & Motion Safety
+   ========================================================================== */
+
+.skel {
+  display: inline-block;
+  vertical-align: middle;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--line) 25%, var(--card-subtle) 37%, var(--line) 63%);
+  background-size: 400% 100%;
+  animation: skel 1.25s ease infinite;
+}
+
+@keyframes skel {
+  0% { background-position: 100% 0; }
+  100% { background-position: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 390px) {
+  .mode-grid { gap: 6px; }
+  .mode { padding: 10px 4px; font-size: 13px; }
+  .overview-bar { padding: 10px 8px; }
+  .ov-val { font-size: 17px; }
+}
