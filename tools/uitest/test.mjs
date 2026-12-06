@@ -71,11 +71,11 @@ let examSeed = null;
   await wait(120);
   click(d, '.subject');                       // -> subject page
   await wait(80);
-  click(d, '[data-act="start-exam"]');        // -> count dialog
+  click(d, '[data-act="start-exam"]');        // -> official exam rules confirm
   await wait(60);
-  ok('T2 exam count dialog', doc(d).getElementById('modal').textContent.includes('开始考试') &&
-    !!doc(d).querySelector('[data-act="exam-preset"][data-n="20"]'));
-  click(d, '[data-act="exam-start"]');        // default 20 -> exam quiz
+  ok('T2 official exam confirm dialog', doc(d).getElementById('modal').textContent.includes('开始考试') &&
+    doc(d).getElementById('modal').textContent.includes('全真模拟考'));
+  click(d, '[data-act="confirm-ok"]');        // official 100 -> exam quiz
   await wait(80);
   ok('T2 exam timer visible', doc(d).getElementById('timer').hidden === false);
   click(d, '.opt');                           // answer q1
@@ -428,8 +428,10 @@ let examSeed = null;
   await wait(80);
   click(d, '[data-act="start-exam"]');
   await wait(60);
-  click(d, '[data-act="exam-start"]');
+  click(d, '[data-act="confirm-ok"]');
   await wait(100);
+  ok('T21 exam has next button + top submit', !!doc(d).querySelector('.bottombar [data-act="next"]') &&
+    doc(d).getElementById('submitTopBtn').hidden === false);
   ok('T21 FAB present with counter', !!doc(d).querySelector('.fab') && doc(d).querySelector('.fab').textContent.includes('/'));
   ok('T21 no old 题卡 button', ![...doc(d).querySelectorAll('.bottombar .btn')].some(b => b.textContent.includes('题卡')));
   click(d, '.opt');
@@ -618,6 +620,60 @@ let examSeed = null;
   ok('T26 long records shown', txt.includes('50%') && txt.includes('90%'));
   ok('T26 practice + exam both listed', txt.includes('练习') && txt.includes('考试'));
   dom.window.close();
+}
+
+// T27 memorize mode only marks correct options as .right (distractors dimmed)
+{
+  const d = boot();
+  await wait(120);
+  click(d, '.subject');
+  await wait(80);
+  click(d, '[data-act="start-memorize"]');
+  await wait(100);
+  const rights = doc(d).querySelectorAll('.opt.right').length;
+  const dims = doc(d).querySelectorAll('.opt.dim').length;
+  ok('T27 memorize highlights only correct option(s)', rights >= 1 && dims >= 1);
+  d.window.close();
+}
+
+// T28 theme switcher in settings updates data-theme and persists
+{
+  const d = boot();
+  await wait(120);
+  doc(d).querySelectorAll('#tabbar .tab')[4].click();
+  await wait(80);
+  click(d, '[data-act="set-theme"][data-theme="dark"]');
+  await wait(40);
+  ok('T28 dark theme applied', doc(d).documentElement.getAttribute('data-theme') === 'dark');
+  click(d, '[data-act="set-theme"][data-theme="light"]');
+  await wait(40);
+  ok('T28 light theme applied', doc(d).documentElement.getAttribute('data-theme') === 'light');
+  d.window.close();
+}
+
+// T29 case exam (subject & chapter) shows confirmation dialog before entering exam
+{
+  const d = boot();
+  await wait(120);
+  doc(d).querySelectorAll('.subject')[3].click();      // case bank
+  await wait(100);
+  click(d, '[data-act="start-exam"]');
+  await wait(60);
+  ok('T29 case subject exam confirms first', d.window.location.hash === '#/subject/case' &&
+    doc(d).getElementById('modal').hidden === false &&
+    doc(d).getElementById('modal').textContent.includes('案例分析模拟考'));
+  click(d, '[data-act="close-modal"]');
+  await wait(40);
+  click(d, '[data-act="start-chapter-exam"]');
+  await wait(60);
+  ok('T29 case chapter exam confirms first', d.window.location.hash === '#/subject/case' &&
+    doc(d).getElementById('modal').hidden === false &&
+    doc(d).getElementById('modal').textContent.includes('案例考试'));
+  click(d, '[data-act="confirm-ok"]');
+  await wait(100);
+  ok('T29 case exam starts after confirm', d.window.location.hash === '#/quiz' &&
+    doc(d).getElementById('timer').hidden === false);
+  d.window.close();
 }
 
 console.log(`\nALL ${passed} ASSERTIONS PASSED`);
