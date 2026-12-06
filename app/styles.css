@@ -38,6 +38,19 @@ button { font: inherit; color: inherit; }
   background: var(--brand); color: #fff; }
 @media (prefers-color-scheme: dark) { #topbar { background: #14201d; } }
 #topbar h1 { flex: 1; margin: 0; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#topbar h1.seg-host { overflow: visible; display: flex; justify-content: center; }
+.topseg { display: inline-flex; background: rgba(255,255,255,.16); border-radius: 10px; padding: 2px; gap: 2px; }
+.topseg button { border: 0; background: none; color: #fff; opacity: .8; border-radius: 8px; padding: 5px 12px; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.topseg button.on { background: #fff; color: var(--brand); opacity: 1; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .topseg button.on { background: var(--brand); } }
+
+/* collection page: light filter chips replace stacked seg blocks */
+.filters { margin-bottom: 10px; }
+.fchips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+.fchips::-webkit-scrollbar { display: none; }
+.fchips + .fchips { margin-top: 6px; }
+.fchip { flex: none; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 99px; padding: 4px 11px; min-height: 30px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.fchip.on { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); font-weight: 600; }
 .icon-btn { background: none; border: 0; color: inherit; font-size: 24px; width: 40px; height: 40px; border-radius: 10px; cursor: pointer; }
 .icon-btn:active { background: rgba(255,255,255,.15); }
 #timer { font-variant-numeric: tabular-nums; background: rgba(255,255,255,.18); padding: 2px 10px; border-radius: 999px; font-size: 14px; }

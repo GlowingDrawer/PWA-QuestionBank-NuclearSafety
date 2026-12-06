@@ -609,10 +609,16 @@
     else location.hash = hash;
   }
 
-  function setHeader(title, showBack, backTarget = null) {
-    titleEl.textContent = title;
+  function setHeader(title, showBack, backTarget = null, titleHtml = null) {
     backBtn.hidden = !showBack;
     backBtn.dataset.to = backTarget || '';
+    if (titleHtml) {
+      titleEl.innerHTML = titleHtml;
+      titleEl.classList.add('seg-host');
+    } else {
+      titleEl.textContent = title;
+      titleEl.classList.remove('seg-host');
+    }
   }
 
   async function render() {
@@ -1232,36 +1238,36 @@
   let wrongFilter = 'all';     // all | pending | mastered
   function renderCollection(kind) {
     const isWrong = kind === 'wrong';
-    setHeader(isWrong ? '错题本' : '收藏夹', true, '#/');
+    // 错题本 / 收藏夹 切换直接放进顶栏，不再占用内容区；底部导航已承担返回
+    const headerSeg = `
+      <div class="topseg">
+        <button class="${isWrong ? 'on' : ''}" data-act="col-kind" data-kind="wrong">错题本 ${state.wrong.length}</button>
+        <button class="${!isWrong ? 'on' : ''}" data-act="col-kind" data-kind="fav">收藏 ${state.fav.length}</button>
+      </div>`;
+    setHeader(isWrong ? '错题本' : '收藏夹', false, null, headerSeg);
     const ids = isWrong ? state.wrong : state.fav;
     const items = ids.map(findQuestion).filter(Boolean);
     const filtered = colFilter === 'all' ? items : items.filter(q => q.subject === colFilter);
     const shown = !isWrong || wrongFilter === 'all' ? filtered
       : filtered.filter(q => wrongFilter === 'mastered' ? wrongEntry(q.id)?.mastered : !wrongEntry(q.id)?.mastered);
-    // 练习入口跟随掌握筛选
-    const colStartList = shown;
+
+    const subjectChips = `
+      <button class="fchip${colFilter === 'all' ? ' on' : ''}" data-act="col-filter" data-val="all" data-kind="${kind}">全部 ${items.length}</button>
+      ${bankIndex.subjects.map(s => {
+        const c = items.filter(q => q.subject === s.id).length;
+        return `<button class="fchip${colFilter === s.id ? ' on' : ''}" data-act="col-filter" data-val="${s.id}" data-kind="${kind}">${s.name.replace('核安全', '').slice(0, 4)} ${c}</button>`;
+      }).join('')}`;
+    const masterChips = isWrong ? `
+      ${[['all', '全部'], ['pending', '未掌握'], ['mastered', '已掌握']].map(([k, label]) => {
+        const n = k === 'all' ? filtered.length : filtered.filter(q => k === 'mastered' ? wrongEntry(q.id)?.mastered : !wrongEntry(q.id)?.mastered).length;
+        return `<button class="fchip${wrongFilter === k ? ' on' : ''}" data-act="wrong-filter" data-val="${k}">${label} ${n}</button>`;
+      }).join('')}` : '';
 
     appEl.innerHTML = `
-      <div class="card">
-        <div class="seg" style="margin-bottom:10px">
-          <button class="${kind === 'wrong' ? 'on' : ''}" data-act="col-kind" data-kind="wrong">错题本 (${state.wrong.length})</button>
-          <button class="${kind === 'fav' ? 'on' : ''}" data-act="col-kind" data-kind="fav">收藏夹 (${state.fav.length})</button>
-        </div>
-        <div class="seg" style="margin-bottom:10px">
-          <button class="${colFilter === 'all' ? 'on' : ''}" data-act="col-filter" data-val="all" data-kind="${kind}">全部(${items.length})</button>
-          ${bankIndex.subjects.map(s => {
-            const c = items.filter(q => q.subject === s.id).length;
-            return `<button class="${colFilter === s.id ? 'on' : ''}" data-act="col-filter" data-val="${s.id}" data-kind="${kind}">${s.name.replace('核安全', '').slice(0, 4)}(${c})</button>`;
-          }).join('')}
-        </div>
-        ${isWrong ? `
-        <div class="seg" style="margin-bottom:10px">
-          ${[['all', '全部'], ['pending', '未掌握'], ['mastered', '已掌握']].map(([k, label]) => {
-            const n = k === 'all' ? filtered.length : filtered.filter(q => k === 'mastered' ? wrongEntry(q.id)?.mastered : !wrongEntry(q.id)?.mastered).length;
-            return `<button class="${wrongFilter === k ? 'on' : ''}" data-act="wrong-filter" data-val="${k}">${label}(${n})</button>`;
-          }).join('')}
-        </div>` : ''}
-        <div class="row">
+      <div class="filters">
+        <div class="fchips scroll">${subjectChips}</div>
+        ${isWrong ? `<div class="fchips">${masterChips}</div>` : ''}
+        <div class="row" style="margin-top:8px">
           <button class="btn primary grow" data-act="start-col" data-kind="${kind}"${shown.length ? '' : ' disabled'}>开始练习 (${shown.length})</button>
           ${isWrong && filtered.length ? `<button class="btn danger" data-act="clear-wrong">清空</button>` : ''}
         </div>

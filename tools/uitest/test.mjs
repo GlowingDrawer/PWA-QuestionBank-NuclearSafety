@@ -228,11 +228,16 @@ let examSeed = null;
   ok('T12 collect tab active', d.window.location.hash === '#/collect' &&
     bar.querySelectorAll('.tab')[1].classList.contains('on'));
   ok('T12 kind seg present', !!doc(d).querySelector('[data-act="col-kind"][data-kind="fav"]'));
+  ok('T12 kind seg lives in topbar (no back button)', !!doc(d).querySelector('#topbar [data-act="col-kind"]') &&
+    doc(d).getElementById('backBtn').hidden === true);
+  ok('T12 no stacked seg blocks in content', !doc(d).querySelector('#app .seg'));
   click(d, '[data-act="col-kind"][data-kind="fav"]');
   await wait(80);
-  ok('T12 switch to fav', doc(d).getElementById('title').textContent === '收藏夹');
-  // quiz hides tabbar
-  click(d, '#backBtn');
+  ok('T12 switch to fav', d.window.location.hash === '#/collect' &&
+    doc(d).querySelector('#topbar [data-act="col-kind"][data-kind="fav"]').classList.contains('on') &&
+    !doc(d).querySelector('#topbar [data-act="col-kind"][data-kind="wrong"]').classList.contains('on'));
+  // quiz hides tabbar (return home via tab bar; collect page has no back button by design)
+  doc(d).querySelectorAll('#tabbar .tab')[0].click();
   await wait(120);
   click(d, '.subject');
   await wait(80);
